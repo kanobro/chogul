@@ -7,9 +7,11 @@ const ROLES = ["Инвестор", "Бизнесмен", "Стартапер", "
 const PROMO = [[3, 5], [7, 10], [30, 30]];
 const hasPro = (u) => !!(u.pro && (!u.proUntil || u.proUntil > Date.now()));
 // ссылки на соцсети в проекте: бесплатно 1, с Pro до 10
-const linkCap = (u) => (hasPro(u) ? 10 : 1);
-const priceOf = (kind, plan, i, pro) => kind === "pro" ? (plan === "year" ? 79 : 9.99) : +(PROMO[i][1] * (pro ? 0.8 : 1)).toFixed(2);
+const linkCap = (u) => 5;
+const priceOf = (kind, plan, i, pro) => kind === "pro" ? (plan === "year" ? 79 : 9.99) : +PROMO[i][1].toFixed(2) /* скидки Pro на продвижение нет (решение владельца 15.12) */;
 const DAY = 86400000;
+// начало дня по Бишкеку (UTC+6): счётчики «сегодня / 7 / 30 дней» обнуляются в полночь
+const dayStart = (d) => { const tz = 6 * 3600000, n = Date.now() + tz; return n - (n % DAY) - tz - ((d || 1) - 1) * DAY; };
 const CATS = ["IT", "AI", "Разработка игр", "Торговля", "Недвижимость", "PR", "Графический дизайн", "Создание контента", "Репетиторство", "Машиностроение", "Доставка", "Розничная торговля", "Оптовая торговля", "Сервисное обслуживание", "Сельское хозяйство", "Спорт и фитнес", "Мода и одежда", "Другое"];
 const PAYT = ["bank", "card", "qr", "crypto", "cash", "other"];
 const REPORTS = {
@@ -173,7 +175,10 @@ const PT = {
   req: [["📝 Новая заявка", "{n} хочет в команду «{t}»"], ["📝 New request", "{n} wants to join “{t}”"], ["📝 Жаңы арыз", "{n} «{t}» командасына кошулгусу келет"]],
   reqok: [["🎉 Вас приняли!", "Вы в команде «{t}». Чат проекта открыт"], ["🎉 You're in!", "You joined “{t}”. The project chat is open"], ["🎉 Сизди кабыл алышты!", "Сиз «{t}» командасындасыз. Долбоордун чаты ачык"]],
   reqno: [["Заявка отклонена", "Заявку в «{t}» отклонили. Посмотрите другие проекты"], ["Request declined", "Your request to “{t}” was declined. Check other projects"], ["Арыз четке кагылды", "«{t}» долбооруна арызыңыз четке кагылды. Башка долбоорлорду караңыз"]],
+  gbox: [["🎁 Подарок от Kurulush", "Вы среди первых 100 пользователей — откройте подарок"], ["🎁 A gift from Kurulush", "You are one of the first 100 users — open your gift"], ["🎁 Kurulush'тан белек", "Сиз алгачкы 100 колдонуучунун арасындасыз — белекти ачыңыз"]],
   hatgift: [["🎁 Вам сделали подарок", "«{a}» · {n}"], ["🎁 You got a gift", "“{a}” · {n}"], ["🎁 Сизге белек жасашты", "«{a}» · {n}"]],
+  hatnew: [["🎩 Новая шапка", "«{a}»"], ["🎩 New hat", "“{a}”"], ["🎩 Жаңы калпак", "«{a}»"]],
+  urt: [["⭐ Новый отзыв", "{bn} оставил(а) отзыв о работе с вами"], ["⭐ New review", "{bn} left a review about working with you"], ["⭐ Жаңы пикир", "{bn} сиз менен иштөө тууралуу пикир калтырды"]],
   payok: [["✅ Оплата подтверждена", "{a} — включено"], ["✅ Payment confirmed", "{a} is now active"], ["✅ Төлөм ырасталды", "{a} — күйгүзүлдү"]],
   payno: [["❌ Оплата отклонена", "{a}: проверьте перевод и чек"], ["❌ Payment declined", "{a}: check the transfer and receipt"], ["❌ Төлөм четке кагылды", "{a}: которууну жана чекти текшериңиз"]],
   payreq: [["💳 Новая оплата", "{n} оплатил(а): {a}. Проверьте поступление"], ["💳 New payment", "{n} paid: {a}. Check the transfer"], ["💳 Жаңы төлөм", "{n} төлөдү: {a}. Түшкөнүн текшериңиз"]],
@@ -250,7 +255,7 @@ function verifyObj(tok) {
 }
 // v — версия сессий пользователя (кнопка «Выйти на всех устройствах» увеличивает её, старые токены перестают работать);
 // f — вход по коду из письма: 15 минут можно задать новый пароль без старого (восстановление пароля)
-const sign = (u, f) => signObj({ u: u.id, v: u.tv || 0, ...(f ? { f: Date.now() } : {}) }, 30 * DAY);
+const sign = (u, f, s) => signObj({ u: u.id, v: u.tv || 0, ...(f ? { f: Date.now() } : {}), ...(s ? { s } : {}) }, 30 * DAY);
 const verify = (tok) => { const d = verifyObj(tok); return d && d.u ? d : null; };
 async function mail(to, text, subject) {
   if (globalThis.__mail) return globalThis.__mail(to, text, subject);
@@ -291,11 +296,14 @@ async function list(store, prefix) {
   const { blobs } = await store.list({ prefix });
   return (await Promise.all(blobs.map(async (b) => ({ key: b.key, v: await store.get(b.key, { type: "json" }) })))).filter((x) => x.v);
 }
-const pub = (u) => ({ id: u.id, name: u.name, contact: u.contact, role: u.role, about: u.about || "", uname: u.uname || null, photo: okImg(u.photo), thumb: okImg(u.thumb), hasPw: !!u.pw, links: u.links || [], pro: hasPro(u) ? u.pro : null, proUntil: u.proUntil || null, pins: hasPro(u) ? u.pins || [] : [], orig: !!(u.orig && u.photo), lim: limInfo(u), gender: u.gender || null, byear: u.byear || null, verified: u.verified ? u.verified.at : null, vreq: u.vreq || null, hideLs: !!u.hideLs, cover: okImg(u.cover), hat: hatOn(u), hats: (u.hats || []).filter((x) => HATS[x.id]).map((x, i) => ({ i, id: x.id, n: x.n || 0, at: x.at, from: x.from || null, fn: x.fn || null, anon: !!x.anon, msg: x.msg || "", hid: !!x.hid })) });
-const pubUser = (u) => ({ id: u.id, name: u.name, uname: u.uname || null, role: u.role, about: u.about || "", photo: okImg(u.photo), links: u.links || [], pro: hasPro(u), pins: hasPro(u) ? u.pins || [] : [], verified: u.verified ? u.verified.at : null, privp: !!u.privp, cover: okImg(u.cover), hat: hatOn(u), hats: hatsPub(u) });
+const pub = (u) => ({ id: u.id, name: u.name, contact: u.contact, role: u.role, about: u.about || "", uname: u.uname || null, photo: okImg(u.photo), thumb: okImg(u.thumb), hasPw: !!u.pw, links: u.links || [], lnames: u.lnames || [], pro: hasPro(u) ? u.pro : null, proUntil: u.proUntil || null, pins: u.pins || [], orig: !!(u.orig && u.photo), lim: limInfo(u), gender: u.gender || null, byear: u.byear || null, verified: u.verified ? u.verified.at : null, vreq: u.vreq || null, hideLs: !!u.hideLs, lsv: u.lsv || "", agr: u.agr || u.ts || 0, agrv: u.agrv || "", cover: okImg(u.cover), hat: hatOn(u), hatTk: u.hatTk || 0, gbox: u.gbox && !u.gbOpen ? 1 : 0, hats: (u.hats || []).filter((x) => HATS[x.id]).map((x, i) => ({ i, id: x.id, n: x.n || 0, at: x.at, from: x.from || null, fn: x.fn || null, anon: !!x.anon, msg: x.msg || "", hid: !!x.hid, pg: !!x.pg, m: x.m || 0, how: x.how || (x.from ? "gift" : (x.pg ? (u.gbOpen && u.gbOpen.id === x.id ? "gbox" : "pro") : "got")) })) });
+const pubUser = (u) => ({ id: u.id, name: u.name, uname: u.uname || null, role: u.role, about: u.about || "", photo: okImg(u.photo), links: u.links || [], lnames: u.lnames || [], pro: hasPro(u), pins: u.pins || [], verified: u.verified ? u.verified.at : null, privp: !!u.privp, cover: okImg(u.cover), hat: hatOn(u), hats: hatsPub(u) });
 // ШАПКИ (как подарки в Telegram): каталог, цена в $, у ограниченных — тираж. Покупка — обычной оплатой (админ подтверждает), себе или в подарок
-const HATS = { cat: { p: 1, n: "Неоновые ушки" }, h67: { p: 1.9, n: "Ободок «6 7»" }, santa: { p: 3, n: "Новогодняя шапка" }, elf: { p: 3, n: "Шапка эльфа" }, beard: { p: 4, n: "Борода Деда Мороза" }, kalpak: { p: 5, n: "Ак калпак" }, tophat: { p: 6, n: "Цилиндр" }, halo: { p: 7, n: "Нимб", lim: 1000 }, crown: { p: 10, n: "Золотая корона", lim: 300 } };
-const hatOn = (u) => (u.hat && HATS[u.hat] && (u.hats || []).some((x) => x.id === u.hat) ? u.hat : null);
+const HATS = { cat: { p: 1.5, n: "Кошачьи ушки" }, h67: { p: 1.9, n: "🫲🫱" }, santa: { p: 3, n: "Новогодняя шапка" }, elf: { p: 3, n: "Ковбойская шляпа" }, beard: { p: 4, n: "Борода Деда Мороза" }, kalpak: { p: 5, n: "Ак калпак" }, tophat: { p: 6, n: "Цилиндр" }, halo: { p: 7, n: "Нимб", lim: 1000 }, crown: { p: 10, n: "Корона", lim: 300 }, pro: { p: 0, n: "Шапка PRO", pro: true }, kucap: { p: 6.66, n: "Маска" }, wreath: { p: 4, n: "Венок" }, foil: { p: 1, n: "Шапочка из фольги" }, donkey: { p: 2, n: "Осёл" },
+  ogre: { p: 3, n: "Огр" }, pirate: { p: 3.5, n: "Пиратская шляпа" }, viking: { p: 4, n: "Лысина" }, wizard: { p: 4, n: "Распределяющая шляпа" }, tebetei: { p: 5, n: "Тебетей" } };
+// шансы шапки в подарке первым 100 (в процентах, сумма 100): чем дороже, тем реже. Клиент показывает ту же таблицу (GBW в index.html)
+const GBW = { cat: 9, h67: 8, foil: 8, kucap: 8, donkey: 8, ogre: 8, santa: 7, elf: 8, pirate: 6, beard: 5, wreath: 5, viking: 4, wizard: 4, kalpak: 3, tebetei: 3, tophat: 3, halo: 2, crown: 1 }; // pro: не продаётся и не дарится, её носят подписчики Pro
+const hatOn = (u) => (u.hat === "pro" ? (hasPro(u) ? "pro" : null) : u.hat && HATS[u.hat] && (u.hats || []).some((x) => x.id === u.hat) ? u.hat : null); // шапка PRO — только пока действует подписка
 // в чужом профиле: открытые подарки (кто подарил — если не анонимно); текст записки видит только владелец
 const hatsPub = (u) => (u.hats || []).filter((x) => !x.hid && HATS[x.id]).slice(-60).map((x) => ({ id: x.id, n: x.n || 0, at: x.at, from: x.anon ? null : x.from || null, fn: x.anon ? null : x.fn || null }));
 // несколько аккаунтов с одного устройства (для админа): uid → id других аккаунтов, входивших с того же устройства (u.devs — хеши последних 5 устройств)
@@ -315,7 +323,7 @@ const IMG_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
 const okImg = (x, max) => (typeof x === "string" && x.length < (max || 150000) && IMG_RE.test(x) ? x : null);
 
 // context.waitUntil: письма отправляются после ответа, пользователь не ждёт почту
-let CTX = null;
+let CTX = null; let SCHT = 0; // когда этот сервер последний раз проверял очередь отложенных сообщений
 export default async (req, context) => {
   CTX = context || null;
   try { return await route(req); } catch (e) { return err("server", 500); }
@@ -393,7 +401,10 @@ async function route(req) {
     if (!safeEq(rec.h, sha(String(code || "").trim()))) { rec.tries++; await K.setJSON("c:" + email, rec); return false; }
     rec.exp = 0; await K.setJSON("c:" + email, rec); return true;
   };
-  const issue = async (u, dev, f) => { const bi = !isPlat(u) && banInfo(u); if (bi) return banErr(bi); trust(u, dev); await U.setJSON(u.id, u); await dirPut(u); return json({ token: sign(u, f), user: pub(u) }); };
+  /* каждый вход = отдельный сеанс (Настройки → Устройства): видно, где открыт аккаунт, можно выйти на одном устройстве */
+  const devName = () => { const a = String(req.headers.get("user-agent") || ""); const os = /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : /Android/.test(a) ? "Android" : /Windows/.test(a) ? "Windows" : /Mac OS/.test(a) ? "Mac" : /Linux/.test(a) ? "Linux" : "Устройство"; const br = /Telegram/.test(a) ? "Telegram" : /Edg\//.test(a) ? "Edge" : /OPR\//.test(a) ? "Opera" : /YaBrowser/.test(a) ? "Яндекс Браузер" : /Firefox\//.test(a) ? "Firefox" : /CriOS|Chrome\//.test(a) ? "Chrome" : /Safari\//.test(a) ? "Safari" : ""; return os + (br ? " · " + br : ""); };
+  const newSes = async (u) => { const s = rid(); await K.setJSON("ses:" + u.id + ":" + s, { at: Date.now(), last: Date.now(), n: devName() }); return s; };
+  const issue = async (u, dev, f) => { const bi = !isPlat(u) && banInfo(u); if (bi) return banErr(bi); let back = 0; if (u.del) { back = 1; delete u.del; await K.delete("delq:" + u.id); } trust(u, dev); await U.setJSON(u.id, u); await dirPut(u); return json({ token: sign(u, f, await newSes(u)), user: pub(u), ...(back ? { restored: 1 } : {}) }); };
   // ограничение частоты по IP (проверка «есть ли аккаунт» и т. п.)
   const ip = () => String(req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "?";
   const ipLimit = async (k, max, win) => { const key = "ip:" + k + ":" + sha(ip()).slice(0, 24), r = (await K.get(key, { type: "json" })) || { n: 0, t: Date.now() }; if (Date.now() - r.t > win) { r.n = 0; r.t = Date.now(); } r.n++; await K.setJSON(key, r); return r.n > max; };
@@ -407,10 +418,11 @@ async function route(req) {
   const PO = st("posts");
   async function delPost(key, v) {
     for (const it of v.items || []) { await M.delete("yb/" + it.mid); await M.delete("ym/" + it.mid); }
-    await Promise.all([...(await keysOf(PO, "l:" + v.id + ":")), ...(await keysOf(PO, "c:" + v.id + ":")), ...(await keysOf(PO, "v:" + v.id + ":")), "i:" + v.id, key].map((k) => PO.delete(k)));
+    await Promise.all([...(await keysOf(PO, "l:" + v.id + ":")), ...(await keysOf(PO, "c:" + v.id + ":")), ...(await keysOf(PO, "v:" + v.id + ":")), ...(await keysOf(PO, "q:c:" + v.id + ":")), "i:" + v.id, key].map((k) => PO.delete(k)));
   }
   async function delPostsOf(prefix) { for (const { key, v } of await list(PO, prefix)) if (v && v.id) await delPost(key, v); }
-  const evPub = (e, n) => ({ id: e.id, title: e.title, when: e.when, place: e.place, desc: e.desc, price: e.price, going: n });
+  // seats — мест (0 = без ограничения); entry: "pass" — вход только по пропуску из приложения, "paid" — без пропуска за price сом
+  const evPub = (e, n) => ({ id: e.id, title: e.title, when: e.when, place: e.place, desc: e.desc, price: e.entry === "pass" ? 0 : e.price, going: n, seats: e.seats || 0, entry: e.entry || "paid" });
   if (p[0] === "events" && p[1] === "public" && p[2] && m === "GET") {
     const e = await EV.get("e:" + p[2], { type: "json" });
     if (!e) return err("notfound", 404);
@@ -544,9 +556,36 @@ async function route(req) {
     return issue(u, b.device);
   }
 
+  // ОТЛОЖЕННЫЕ СООБЩЕНИЯ: K "sq:<at13>:<rid>" = {uid, c|g, text, at}. В нужное время сообщение отправляется
+  // обычным путём от имени автора (тот же код, что и кнопка «Отправить»: счётчики, push, медленный режим, доступ).
+  // Запускает: фоновая функция sched.mjs (раз в 5 минут) и /sync любого человека (не чаще раза в минуту на сервер).
+  const schRun = async () => {
+    const now = Date.now(); let n = 0;
+    for (const k of await keysOf(K, "delq:")) {
+      if (Number(await K.get(k)) > now) continue;
+      const u = await U.get(k.split(":")[1], { type: "json" });
+      if (!u || !u.del) { await K.delete(k); continue; }
+      try { await route(new Request("https://kurulush.local/api/me", { method: "DELETE", headers: { authorization: "Bearer " + sign(u), "x-sch": process.env.SESSION_SECRET || "" } })); } catch {}
+      if (++n >= 5) break;
+    }
+    for (const k of await keysOf(K, "sq:")) {
+      if (Number(k.split(":")[1]) > now) continue;
+      const q = await K.get(k, { type: "json" }); await K.delete(k);
+      if (!q) continue;
+      const u = await U.get(q.uid, { type: "json" }); if (!u) continue;
+      const path = q.g ? "gchat/" + q.g + "/messages" : "chats/" + q.c + "/messages";
+      try { await route(new Request("https://kurulush.local/api/" + path, { method: "POST", headers: { authorization: "Bearer " + sign(u), "content-type": "application/json" }, body: JSON.stringify({ text: q.text }) })); n++; } catch {}
+      if (n >= 50) break;
+    }
+    return n;
+  };
+  /* вход по QR: компьютер показывает код, телефон с открытым Kurulush сканирует и подтверждает */
+  if (p[0] === "auth" && p[1] === "qr" && !p[2] && m === "POST") { if (await ipLimit("qr", 40, 15 * 60000)) return err("wait", 429); const c = rid() + rid(); await K.setJSON("qr:" + c, { at: Date.now() }); return json({ code: c, ttl: 180 }); }
+  if (p[0] === "auth" && p[1] === "qr" && p[2] && m === "GET") { const c = String(p[2]).slice(0, 40), r = await K.get("qr:" + c, { type: "json" }); if (!r || Date.now() - r.at > 180000) { if (r) await K.delete("qr:" + c); return json({ st: "gone" }); } if (!r.uid) return json({ st: "wait" }); await K.delete("qr:" + c); const u = await U.get(r.uid, { type: "json" }); if (!u) return json({ st: "gone" }); return issue(u, String(new URL(req.url).searchParams.get("d") || "").slice(0, 80)); }
+  if (p[0] === "_sch") { if (!process.env.SESSION_SECRET || req.headers.get("x-sch") !== process.env.SESSION_SECRET) return err("forbidden", 403); return json({ sent: await schRun() }); }
   const tk = verify((req.headers.get("authorization") || "").replace(/^Bearer /, ""));
   const me = tk && (await U.get(tk.u, { type: "json" }));
-  if (!me || (tk.v || 0) !== (me.tv || 0)) return err("auth", 401);
+  if (!me || (tk.v || 0) !== (me.tv || 0) || (tk.s && (me.sx || []).includes(tk.s))) return err("auth", 401);
   const freshCode = !!(tk.f && Date.now() - tk.f < 15 * 60000);
   { const bi = !isPlat(me) && banInfo(me); if (bi) return banErr(bi); }
   const myLim = !isPlat(me) && limInfo(me);
@@ -573,6 +612,8 @@ async function route(req) {
   // «был(а) в сети»: кто скрыл своё время (hideLs), у того другие видят только «недавно» (-1, если заходил за 3 дня) или ничего (0);
   // как в Telegram — кто скрыл своё, тот не видит и чужое
   const lsOut = (t, raw) => { raw = Number(raw) || 0; if (!(t && t.hideLs) && !me.hideLs) return raw; return raw && Date.now() - raw < 3 * 86400000 ? -1 : 0; };
+  // кто меня заблокировал — его «в сети» и последнее посещение не показываем
+  const lsFor = async (t, raw) => { if (t && t.id && (await BL.get("b:" + t.id + ":" + me.id))) return 0; /* «Только мои подписки»: точное время видят те, на кого человек подписан сам */ if (t && t.lsv === "fol" && t.id !== me.id && !(await F.get("f:" + me.id + ":" + t.id))) return lsOut({ hideLs: true }, raw); return lsOut(t, raw); };
   const titleTaken = async (t, skip) => { const k = titleKey(t); if (!k) return false; return (await list(S, "")).some((x) => x.v.id !== skip && titleKey(x.v.title) === k); };
   const dayCap = async (k, max) => { const dk = "cap:" + k + ":" + me.id + ":" + new Date().toISOString().slice(0, 10), n = Number(await K.get(dk)) || 0; if (n >= max) return true; await K.set(dk, String(n + 1)); return false; };
   // загрузка файла в чат (группа/личный). Большое видео (до 50 МБ) телефон шлёт частями до 4 МБ:
@@ -626,10 +667,36 @@ async function route(req) {
     return new Response(data, { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
   }
   // один запрос вместо восьми: всё, что приложение обновляет раз в 8 секунд (меньше запусков функции = меньше расход кредитов Netlify)
+  if (p[0] === "sync" && m === "GET" && !req.headers.get("x-ku-sync") && Date.now() - SCHT > 60000) { SCHT = Date.now(); try { await schRun(); } catch {} }
+  // мои отложенные сообщения в чате: список / запланировать / отменить
+  if (p[0] === "sched") {
+    if (m === "GET") {
+      const sp = new URL(req.url).searchParams, c = sp.get("c") || "", g = sp.get("g") || "", out = [];
+      await Promise.all((await keysOf(K, "sq:")).map(async (k) => { const q = await K.get(k, { type: "json" }); if (q && q.uid === me.id && ((c && q.c === c) || (g && q.g === g))) out.push({ k, text: q.text, at: q.at }); }));
+      return json({ items: out.sort((x, y) => x.at - y.at) });
+    }
+    if (m === "POST" && p[1] === "del") {
+      const k = String(b.k || ""); if (!k.startsWith("sq:")) return err("bad");
+      const q = await K.get(k, { type: "json" }); if (!q || q.uid !== me.id) return err("notfound", 404);
+      await K.delete(k); return json({ ok: true });
+    }
+    if (m === "POST" && !p[1]) {
+      if (myLim) return limErr(myLim);
+      const at = Math.round(Number(b.at)), text = clip(b.text, 2000).trim(), c = b.c ? String(b.c) : null, g = b.g ? String(b.g) : null;
+      if (!text) return err("empty");
+      if (!c === !g) return err("bad");
+      if (!(at > Date.now() + 30000 && at < Date.now() + 31 * DAY)) return err("at");
+      // лимит (решение владельца): одновременно ждут отправки не больше 20 сообщений человека, новых — не больше 30 в сутки
+      { let mine = 0; await Promise.all((await keysOf(K, "sq:")).map(async (k) => { const q = await K.get(k, { type: "json" }); if (q && q.uid === me.id) mine++; })); if (mine >= 20) return err("max", 429); }
+      if (await dayCap("sq", 30)) return err("limit", 429);
+      await K.setJSON("sq:" + String(at).padStart(13, "0") + ":" + rid(), { uid: me.id, c, g, text, at });
+      return json({ ok: true });
+    }
+  }
   if (p[0] === "sync" && m === "GET" && !req.headers.get("x-ku-sync")) {
     // «в сети»: отметка последнего появления (пишем не чаще раза в минуту, отдельно от профиля — чтобы не затирать его правки)
     const lsNow = Date.now(), lsOld = Number(await K.get("ls:" + me.id)) || 0;
-    if (lsNow - lsOld > 60000) await K.set("ls:" + me.id, String(lsNow));
+    if (lsNow - lsOld > 60000 || lsOld % 1) { await K.set("ls:" + me.id, String(lsNow)); if (tk.s) { const sk = "ses:" + me.id + ":" + tk.s, sr = await K.get(sk, { type: "json" }); if (sr && lsNow - (sr.last || 0) > 600000) { sr.last = lsNow; await K.setJSON(sk, sr); } } }
     // напоминание «скоро закончится» (Pro и продвижение) — за 3 дня; проверяем не чаще раза в 6 часов, по одному разу на каждый срок
     if (lsNow - (Number(await K.get("exck:" + me.id)) || 0) > 6 * 3600000) {
       await K.set("exck:" + me.id, String(lsNow));
@@ -663,6 +730,23 @@ async function route(req) {
     await U.setJSON(me.id, me);
     return json({ token: sign(me), user: pub(me) });
   }
+  /* удаление профиля как в больших сервисах: подтверждение паролем (или кодом из письма), причина, 21 день на отмену — достаточно снова войти */
+  if (p[0] === "me" && p[1] === "delreq" && m === "POST") {
+    if (await lock("del:" + me.id)) return err("locked", 429);
+    if (me.pw && !freshCode) {
+      if (b.code) { if (!isMail(me.contact) || !(await checkCode(String(me.contact).toLowerCase(), b.code))) { await lock("del:" + me.id, false); return err("code", 401); } }
+      else if (!safeEq(hash(String(b.password || ""), me.salt), me.pw)) { await lock("del:" + me.id, false); return err("password", 401); }
+    } else if (!me.pw && !freshCode) {
+      if (!b.code || !isMail(me.contact) || !(await checkCode(String(me.contact).toLowerCase(), b.code))) return err("code", 401);
+    }
+    const until = Date.now() + 21 * DAY;
+    me.del = { at: Date.now(), until, why: clip(b.reason, 60), txt: clip(b.text, 500) };
+    me.tv = (me.tv || 0) + 1; me.sx = [];
+    await U.setJSON(me.id, me); await K.set("delq:" + me.id, String(until));
+    for (const k of await keysOf(K, "ses:" + me.id + ":")) await K.delete(k);
+    for (const k of await keysOf(K, "ps:" + me.id + ":")) await K.delete(k);
+    return json({ ok: true, until });
+  }
   if (p[0] === "me" && p[1] === "pwcode" && m === "POST") {
     if (!isMail(me.contact)) return err("contact");
     const st = await sendCode(String(me.contact).toLowerCase());
@@ -684,20 +768,117 @@ async function route(req) {
     }
     return json({ ok: true, vreq: me.vreq });
   }
-  if (p[0] === "me" && p[1] === "logoutall" && m === "POST") {
-    me.tv = (me.tv || 0) + 1; me.devs = []; await U.setJSON(me.id, me);
-    return json({ token: sign(me) });
+  if (p[0] === "me" && p[1] === "sessions" && m === "GET") {
+    const rows = [];
+    await Promise.all((await keysOf(K, "ses:" + me.id + ":")).map(async (k) => { const v = await K.get(k, { type: "json" }), id = k.split(":")[2]; if (!v) return; if (Date.now() - (v.last || v.at) > 30 * DAY) { await K.delete(k); return; } rows.push({ id, n: v.n || "Устройство", at: v.at, last: v.last || v.at, cur: id === tk.s }); }));
+    rows.sort((a, b) => (b.cur - a.cur) || (b.last - a.last));
+    return json({ items: rows, old: !tk.s });
   }
-  if (p[0] === "me" && p[1] === "pins" && m === "PUT") {
-    if (!hasPro(me)) return err("pro_required", 402);
+  if (p[0] === "me" && p[1] === "sessions" && p[2] && m === "DELETE") {
+    const s = String(p[2]).slice(0, 40); if (s === tk.s) return err("current", 400);
+    await K.delete("ses:" + me.id + ":" + s); me.sx = [...(me.sx || []).filter((x) => x !== s), s].slice(-60); await U.setJSON(me.id, me);
+    return json({ ok: true });
+  }
+  if (p[0] === "me" && p[1] === "qr" && p[2] && m === "POST") {
+    const c = String(p[2]).slice(0, 40), r = await K.get("qr:" + c, { type: "json" });
+    if (!r || Date.now() - r.at > 180000 || r.uid) return err("qr_gone", 410);
+    r.uid = me.id; await K.setJSON("qr:" + c, r); return json({ ok: true });
+  }
+  /* убрать человека из своих подписчиков (он перестаёт быть подписан на меня) */
+  if (p[0] === "me" && p[1] === "followers" && p[2] && m === "DELETE") {
+    const fid = String(p[2]).slice(0, 40); await F.delete("f:" + me.id + ":" + fid); await F.delete("g:" + fid + ":" + me.id); return json({ ok: true });
+  }
+  if (p[0] === "me" && p[1] === "logoutall" && m === "POST") {
+    me.tv = (me.tv || 0) + 1; me.devs = []; me.sx = []; await U.setJSON(me.id, me);
+    for (const k of await keysOf(K, "ses:" + me.id + ":")) await K.delete(k);
+    return json({ token: sign(me, false, await newSes(me)) });
+  }
+  // «Кто смотрел профиль» за 30 дней: без Pro — только число, с Pro — список (как в LinkedIn Premium)
+  if (p[0] === "me" && p[1] === "viewers" && m === "GET") {
+    const since = Date.now() - 30 * DAY, rows = [];
+    await Promise.all((await keysOf(K, "pvw:" + me.id + ":")).map(async (k) => { const v = await K.get(k, { type: "json" }); if (v && v.at >= since) rows.push({ id: k.split(":")[2], at: v.at }); else await K.delete(k); }));
+    if (!hasPro(me)) return json({ n: rows.length, pro: false });
+    rows.sort((x, y) => y.at - x.at);
+    const users = (await Promise.all(rows.slice(0, 100).map(async (r) => { const u = await U.get(r.id, { type: "json" }); return u ? { ...lite(u), at: r.at } : null; }))).filter(Boolean);
+    return json({ n: rows.length, pro: true, users });
+  }
+  /* вышел из приложения — сразу перестаём показывать «в сети» (дробная часть .5 = «не в сети с этого момента») */
+    if (p[0] === "me" && p[1] === "off" && m === "POST") { await K.set("ls:" + me.id, String(Date.now() + 0.5)); return json({ ok: true }); }
+    if (p[0] === "me" && p[1] === "pins" && m === "PUT") {
+    /* закреплённые проекты — бесплатно для всех (решение владельца 15.12) */
     const mine = new Set((await list(S, "")).filter((x) => x.v.own === me.id).map((x) => x.v.id));
     me.pins = [...new Set((Array.isArray(b.pins) ? b.pins : []).map(String))].filter((x) => mine.has(x)).slice(0, 3);
     await U.setJSON(me.id, me);
     return json({ pins: me.pins });
   }
-  if (p[0] === "me") {
+  /* ПРЕДПРОСМОТР ССЫЛКИ (как в Telegram): заголовок, описание, картинка сайта. GET /api/lp?u=<https://…>
+     Безопасность: только http(s), без IP-адресов, localhost и внутренних имён; не больше 3 перенаправлений (каждое проверяется),
+     читаем не больше 400 КБ, ждём не дольше 4 с; результат хранится 7 дней; не больше 300 запросов в сутки на человека. */
+  if (p[0] === "lp" && m === "GET") {
+    const raw = String(new URL(req.url).searchParams.get("u") || "").slice(0, 1000);
+    const okUrl = (s) => { try { const u = new URL(s); if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null; const h = u.hostname.toLowerCase();
+      if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[") || /(^|\.)(localhost|local|internal|lan|home|intranet|corp)$/.test(h) || /\.netlify\.app$/.test(h) && h !== "kurulush.netlify.app") return null;
+      if (u.port && !["80", "443"].includes(u.port)) return null; return u; } catch (e) { return null; } };
+    let u = okUrl(raw); if (!u) return err("url");
+    const ck = "lp:" + sha(u.href).slice(0, 32), hit = await K.get(ck, { type: "json" });
+    if (hit && Date.now() - hit.at < 7 * DAY) return json({ lp: hit.lp });
+    if (!isPlat(me) && (await dayCap("lp", 300))) return err("cap", 429);
+    const ent = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (x, n) => { try { return String.fromCodePoint(Number(n)); } catch (e) { return ""; } }).replace(/\s+/g, " ").trim();
+    let lp = null;
+    try {
+      let res = null;
+      for (let i = 0; i < 4; i++) {
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 4000);
+        try { res = await fetch(u.href, { redirect: "manual", signal: ac.signal, headers: { "user-agent": "Mozilla/5.0 (compatible; KurulushLinkPreview/1.0)", accept: "text/html,application/xhtml+xml" } }); } finally { clearTimeout(tm); }
+        if (res.status >= 300 && res.status < 400 && res.headers.get("location")) { const nx = okUrl(new URL(res.headers.get("location"), u.href).href); if (!nx || i === 3) { res = null; break; } u = nx; continue; }
+        break;
+      }
+      if (res && res.ok && /text\/html|xhtml/.test(res.headers.get("content-type") || "")) {
+        const rd = res.body.getReader(), ch = []; let n = 0;
+        while (n < 400000) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; }
+        try { rd.cancel(); } catch (e) {}
+        const html = Buffer.concat(ch.map((x) => Buffer.from(x))).toString("utf8").slice(0, 400000);
+        const meta = (name) => { const re = new RegExp('<meta[^>]+(?:property|name)=["\']' + name + '["\'][^>]*>', "i"), mt = html.match(re); if (!mt) return ""; const c = mt[0].match(/content=["']([^"']*)["']/i); return c ? ent(c[1]) : ""; };
+        const title = (meta("og:title") || meta("twitter:title") || ent((html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1])).slice(0, 140);
+        const desc = (meta("og:description") || meta("description") || meta("twitter:description")).slice(0, 220);
+        let img = meta("og:image") || meta("twitter:image"); try { img = img ? new URL(img, u.href).href : ""; } catch (e) { img = ""; }
+        if (!/^https:\/\//.test(img)) img = "";
+        const site = (meta("og:site_name") || u.hostname.replace(/^www\./, "")).slice(0, 60);
+        if (title || desc) lp = { title, desc, img: img.slice(0, 600), site, url: u.href };
+      }
+    } catch (e) { lp = null; }
+    await K.setJSON(ck, { at: Date.now(), lp });
+    return json({ lp });
+  }
+  // ОФОРМЛЕНИЕ ЧАТОВ — одно на аккаунт, на всех устройствах (тема, размер шрифта, фото фона; своё у отдельных чатов)
+  if (p[0] === "me" && p[1] === "cui") {
+    if (m === "GET") return json({ cui: (await K.get("cui:" + me.id, { type: "json" })) || null });
+    if (m === "PUT") {
+      const c = b && typeof b === "object" ? b : {};
+      const img = (v) => (typeof v === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(v) && v.length <= 600000 ? v : null);
+      const per = {}, imgs = {};
+      for (const [k, v] of Object.entries(c.per || {}).slice(0, 200)) { if (!/^[cg]:[A-Za-z0-9_:-]{1,80}$/.test(k) || !v || typeof v !== "object") continue; per[k] = { t: clip(v.t, 20), b: clip(v.b, 20), fs: clip(v.fs, 4) }; }
+      for (const [k, v] of Object.entries(c.imgs || {}).slice(0, 30)) { if (per[k] && per[k].t === "img" && img(v)) imgs[k] = v; }
+      const all = c.all && typeof c.all === "object" ? { t: clip(c.all.t, 20), b: clip(c.all.b, 20), fs: clip(c.all.fs, 4) } : { t: "", b: "", fs: "m" };
+      const out = { all, per, img: all.t === "img" ? img(c.img) : null, imgs, ts: Date.now() };
+      if (JSON.stringify(out).length > 4000000) return err("size", 413);
+      await K.setJSON("cui:" + me.id, out);
+      return json({ ok: true, ts: out.ts });
+    }
+  }
+  if (p[0] === "me" && !p[1]) { // только сам /api/me (раньше перехватывал и /me/arch, /me/frq — архив и закрепы чатов не сохранялись)
     // ?lite=1 — без большого фото профиля (для опроса раз в 8 с; фото есть в первом запросе и на вкладке профиля)
-    if (m === "GET") return json({ admin: isPlat(me), user: new URL(req.url).searchParams.get("lite") ? { ...pub(me), photo: undefined, cover: undefined } : pub(me), pwReset: freshCode, refs: me.refn || 0, followers: (await keysOf(F, "f:" + me.id + ":")).length, following: (await keysOf(F, "g:" + me.id + ":")).length });
+    // vh — «отпечаток» фото и фона: если на другом устройстве их сменили, лёгкий опрос это заметит и клиент заберёт полный профиль
+    // ПОДАРОК ПЕРВЫМ 100 ПОЛЬЗОВАТЕЛЯМ: K "gb100" — id первых 100 аккаунтов по дате регистрации (новые дописываются, пока их меньше 100).
+    // Проверяется один раз на человека (u.gbChk); подарок — случайная шапка (POST /hats/gbox), уведомление «gbox».
+    if (m === "GET" && !me.gbChk) {
+      let L = await K.get("gb100", { type: "json" });
+      if (!L) { L = (await list(U, "")).map((x) => x.v).filter((u) => u && u.id).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(0, 100).map((u) => u.id); await K.setJSON("gb100", L); }
+      if (!L.includes(me.id) && L.length < 100) { L.push(me.id); await K.setJSON("gb100", L); }
+      me.gbChk = 1;
+      if (L.includes(me.id) && !me.gbOpen) { me.gbox = 1; await U.setJSON(me.id, me); await notify(me.id, "gbox", {}); } else await U.setJSON(me.id, me);
+    }
+    if (m === "GET") return json({ admin: isPlat(me), user: new URL(req.url).searchParams.get("lite") ? { ...pub(me), photo: undefined, cover: undefined, vh: sha(String(me.photo || "") + "|" + String(me.cover || "")).slice(0, 12) } : { ...pub(me), vh: sha(String(me.photo || "") + "|" + String(me.cover || "")).slice(0, 12) }, pwReset: freshCode, refs: me.refn || 0, followers: (await keysOf(F, "f:" + me.id + ":")).length, following: (await keysOf(F, "g:" + me.id + ":")).length });
     if (m === "PUT") {
       if (b.name !== undefined) { const nn = clip(b.name, 40); if (nn) me.name = nn; }
       if (b.uname !== undefined) {
@@ -722,7 +903,8 @@ async function route(req) {
       if (b.gender === "m" || b.gender === "f") me.gender = b.gender;
       if (b.byear !== undefined) { const y = Number(b.byear), ny = new Date().getFullYear(); if (Number.isInteger(y) && y >= ny - 100 && y <= ny - 10) me.byear = y; }
       if (b.about !== undefined) me.about = clip(b.about, 300);
-      if (b.hideLs !== undefined) me.hideLs = !!b.hideLs;
+      if (b.hideLs !== undefined) me.hideLs = !!b.hideLs; if (typeof b.agrv === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.agrv)) { me.agrv = b.agrv; me.agrAt = Date.now(); } // принял новую редакцию Условий и Политики
+      if (b.lsv !== undefined) me.lsv = b.lsv === "fol" ? "fol" : "";
       // закрытый профиль; при открытии профиля все ожидающие заявки на подписку принимаются (как в Instagram)
       if (b.privp !== undefined) { const was = !!me.privp; me.privp = !!b.privp; if (was && !me.privp) for (const k of await keysOf(K, "frq:" + me.id + ":")) { const fid = k.split(":")[2]; await F.set("f:" + me.id + ":" + fid, "1"); await F.set("g:" + fid + ":" + me.id, "1"); await K.delete(k); } }
       if (b.photo !== undefined) { me.photo = okImg(b.photo, 150000); me.thumb = me.photo ? okImg(b.thumb, 12000) : null; }
@@ -731,13 +913,18 @@ async function route(req) {
       // оригинал фото профиля (для повторного редактирования): хранится отдельно, видит только владелец
       if (b.photo !== undefined && !me.photo) { await M.delete("uo/" + me.id); me.orig = false; }
       else if (me.photo && b.orig) { const ob = Buffer.from(String(b.orig), "base64"); if (ob.length && ob.length <= 3 * 1024 * 1024 && (await upAllow(ob.length))) { await M.set("uo/" + me.id, ob); me.orig = true; } }
-      if (b.links !== undefined) me.links = (Array.isArray(b.links) ? b.links : []).slice(0, 3).map(cleanUrl).filter(Boolean);
+      // ссылки профиля + названия к ним (lnames — по тем же номерам; пустое название = показывается адрес сайта)
+      if (b.links !== undefined) { const L = (Array.isArray(b.links) ? b.links : []).slice(0, 5), N = Array.isArray(b.lnames) ? b.lnames : [], outL = [], outN = [];
+        L.forEach((x, i) => { const u = cleanUrl(x); if (u) { outL.push(u); outN.push(clip(N[i], 40)); } });
+        me.links = outL; me.lnames = outN; }
       await U.setJSON(me.id, me);
       await dirPut(me);
       for (const { v } of await list(S, "")) if (v.own === me.id && (v.by !== me.name || (v.ph || null) !== (me.thumb || null))) await patchS(v.id, (x) => { x.by = me.name; x.ph = me.thumb || null; }); // только если имя/фото изменились
       return json({ user: pub(me) });
     }
     if (m === "DELETE") {
+      if (!process.env.SESSION_SECRET || req.headers.get("x-sch") !== process.env.SESSION_SECRET) return err("use_delreq", 403);
+      await K.delete("delq:" + me.id);
       for (const { v } of await list(S, "")) if (v.own === me.id) await delStartup(v.id);
       for (const { key } of await list(J, "u:" + me.id + ":")) { const sid = key.split(":")[2]; await leave(sid, me.id); }
       for (const { key } of await list(I, me.id + ":")) await I.delete(key);
@@ -753,7 +940,7 @@ async function route(req) {
       for (const k of await keysOf(K, "ps:" + me.id + ":")) { await K.delete(k); const h = k.split(":")[2]; if ((await K.get("pe:" + h)) === me.id) await K.delete("pe:" + h); }
       for (const k of await keysOf(BL, "b:" + me.id + ":")) await BL.delete(k);
       await upClean(true);
-      await X.delete(ckey(me.contact)); if (me.uname) await UN.delete(me.uname); await K.delete("ls:" + me.id); for (const k of await keysOf(K, "ct:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "cl:" + me.id + ":")) await K.delete(k); await K.delete("arch:" + me.id); await K.delete("cpin:" + me.id); for (const k of await keysOf(K, "chdel:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "mute:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(C, "fav_" + me.id + ":")) await C.delete(k); await I.delete(me.id + ":fav_" + me.id); await dirDel(me.id); await U.delete(me.id);
+      await X.delete(ckey(me.contact)); if (me.uname) await UN.delete(me.uname); await K.delete("ls:" + me.id); await K.delete("cui:" + me.id); for (const k of await keysOf(K, "ct:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "cl:" + me.id + ":")) await K.delete(k); await K.delete("arch:" + me.id); await K.delete("cpin:" + me.id); for (const k of await keysOf(K, "pvw:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "sq:")) { const q = await K.get(k, { type: "json" }); if (q && q.uid === me.id) await K.delete(k); } for (const k of await keysOf(K, "chdel:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "mute:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(C, "fav_" + me.id + ":")) await C.delete(k); await I.delete(me.id + ":fav_" + me.id); await dirDel(me.id); await U.delete(me.id);
       return json({ ok: true });
     }
   }
@@ -788,10 +975,10 @@ async function route(req) {
     await Promise.all((await list(S, "")).filter(({ v: s }) => s.own === me.id).map(async ({ v: s }) => {
       await Promise.all((await list(J, "s:" + s.id + ":")).filter(({ v }) => v.st === "pending").map(async ({ key, v }) => {
         const u = await U.get(key.split(":")[2], { type: "json" });
-        if (u) out.push({ sid: s.id, title: s.title, uid: u.id, name: u.name, role: u.role, about: u.about || "", photo: u.thumb || null, ts: v.ts });
+        if (u) out.push({ sid: s.id, title: s.title, uid: u.id, name: u.name, role: u.role, about: u.about || "", photo: u.thumb || null, ts: v.ts, pro: hasPro(u) });
       }));
     }));
-    return json({ requests: out.sort((a, b) => b.ts - a.ts) });
+    return json({ requests: out.sort((a, b) => (b.pro - a.pro) || (b.ts - a.ts)) }); // заявки от Pro — первыми
   }
 
   const memberSet = async () => new Set((await list(J, "u:" + me.id + ":")).filter((x) => x.v.st === "ok").map((x) => x.key.split(":")[2]));
@@ -867,15 +1054,16 @@ async function route(req) {
     }
   }
   // выдать шапку: номер экземпляра (#N, как у подарков Telegram), себе — сразу надевается, в подарок — уведомление получателю
-  const hatGive = async (toId, hid, fromU, msg, anon) => {
-    const u = await U.get(toId, { type: "json" }); if (!u || !HATS[hid]) return null;
+  const hatGive = async (toId, hid, fromU, msg, anon, keepHat, how, amt) => {
+    const u = await U.get(toId, { type: "json" }); if (!u || !HATS[hid] || HATS[hid].pro) return null;
     const n = (Number(await K.get("hatn:" + hid)) || 0) + 1; await K.set("hatn:" + hid, String(n));
     const gift = fromU && fromU.id !== toId;
-    u.hats = [...(u.hats || []), { id: hid, n, at: Date.now(), from: gift ? fromU.id : null, fn: gift ? fromU.name : null, anon: gift && !!anon, msg: gift ? clip(msg, 120) : "" }].slice(-200);
-    if (!gift) u.hat = hid;
+    u.hats = [...(u.hats || []), { id: hid, n, at: Date.now(), from: gift ? fromU.id : null, fn: gift ? fromU.name : null, anon: gift && !!anon, msg: gift ? clip(msg, 120) : "", how: gift ? (how === "grant" ? "grant" : "gift") : (how || "buy"), ...(Number(amt) > 0 ? { m: Number(amt) } : {}), ...(keepHat ? { pg: 1 } : {}) }].slice(-200);
+    if (!gift && !keepHat) u.hat = hid;
     await U.setJSON(u.id, u);
     if (!gift) { const UU = u; for (const { v } of await list(S, "")) if (v.own === UU.id && (v.oh || null) !== (hatOn(UU) || null)) await patchS(v.id, (x) => { x.oh = hatOn(UU) || null; }); } // шапка видна в проектах автора
-    if (gift) await notify(u.id, "hatgift", { n: anon ? "🤫" : fromU.name, a: HATS[hid].n, h: hid, uid: anon ? null : fromU.id });
+    if (gift) await notify(u.id, "hatgift", { n: anon ? "🤫" : fromU.name, a: HATS[hid].n, h: hid, uid: anon ? null : fromU.id, nn: n, how: how === "grant" ? "grant" : "gift" });
+    else await notify(u.id, "hatnew", { a: HATS[hid].n, h: hid, nn: n, how: how || "buy", ...(Number(amt) > 0 ? { m: Number(amt) } : {}) }); // все приобретения шапок остаются в уведомлениях
     return n;
   };
   if (p[0] === "hats") {
@@ -884,10 +1072,31 @@ async function route(req) {
       const cat = await Promise.all(Object.entries(HATS).map(async ([id, h]) => ({ id, p: h.p, lim: h.lim || 0, sold: h.lim ? Number(await K.get("hatn:" + id)) || 0 : 0 })));
       return json({ cat });
     }
+    // подарок первым 100: открыть коробку — случайная шапка (кроме PRO); дорогие выпадают реже (веса GBW, видны в приложении)
+    if (p[1] === "gbox" && m === "POST") {
+      if (!me.gbox || me.gbOpen) return err("no_gift", 403);
+      const pool = [];
+      for (const [id, w] of Object.entries(GBW)) { if (!HATS[id] || HATS[id].pro) continue; if (HATS[id].lim && Number(await K.get("hatn:" + id)) >= HATS[id].lim) continue; pool.push([id, w]); }
+      let r = Math.random() * pool.reduce((s, x) => s + x[1], 0), pick = pool[0][0];
+      for (const [id, w] of pool) { r -= w; if (r <= 0) { pick = id; break; } }
+      me.gbOpen = { id: pick, at: Date.now() }; await U.setJSON(me.id, me);
+      await hatGive(me.id, pick, null, "", false, true, "gbox");
+      return json({ ok: true, hat: pick });
+    }
+    // подарок за годовую Pro: выбрать любую обычную шапку бесплатно (не PRO и не из ограниченного тиража)
+    if (p[1] === "claim" && m === "POST") {
+      const id = String(b.id || "");
+      if (!(me.hatTk > 0)) return err("no_ticket", 403);
+      if (!HATS[id] || HATS[id].pro || HATS[id].lim) return err("plan");
+      if ((me.hats || []).some((x) => x.id === id)) return err("have", 409); // уже есть такая шапка
+      me.hatTk -= 1; await U.setJSON(me.id, me);
+      await hatGive(me.id, id, null, "", false, false, "claim");
+      return json({ ok: true, hat: id });
+    }
     // надеть / снять (только свою)
     if (p[1] === "wear" && m === "POST") {
       const id = b.id ? String(b.id) : null;
-      if (id && !(me.hats || []).some((x) => x.id === id)) return err("notmine", 403);
+      if (id && !(id === "pro" ? hasPro(me) : (me.hats || []).some((x) => x.id === id))) return id === "pro" ? err("pro_required", 402) : err("notmine", 403);
       me.hat = id; await U.setJSON(me.id, me); { const UU = me; for (const { v } of await list(S, "")) if (v.own === UU.id && (v.oh || null) !== (hatOn(UU) || null)) await patchS(v.id, (x) => { x.oh = hatOn(UU) || null; }); } return json({ ok: true, hat: hatOn(me) });
     }
     // скрыть подарок из профиля / показать (как в Telegram)
@@ -901,7 +1110,7 @@ async function route(req) {
       if (!isPlat(me)) return err("forbidden", 403);
       const id = String(b.id || ""), to = String(b.to || me.id);
       if (!HATS[id]) return err("plan");
-      const n = await hatGive(to, id, to === me.id ? me : me, b.msg, false);
+      const n = await hatGive(to, id, me, b.msg, false, false, "grant");
       if (!n) return err("notfound", 404);
       return json({ ok: true, n });
     }
@@ -914,7 +1123,7 @@ async function route(req) {
       let plan = null, sid2 = null, idx = null, hatTo = null;
       if (kind === "pro") { plan = b.plan === "year" ? "year" : b.plan === "month" ? "month" : null; if (!plan) return err("plan"); }
       else if (kind === "hat") {
-        plan = HATS[b.plan] ? String(b.plan) : null; if (!plan) return err("plan");
+        plan = HATS[b.plan] && !HATS[b.plan].pro ? String(b.plan) : null; if (!plan) return err("plan");
         if (HATS[plan].lim && Number(await K.get("hatn:" + plan)) >= HATS[plan].lim) return err("soldout", 409);
         hatTo = String(b.to || me.id);
         if (hatTo !== me.id) { const tu = await U.get(hatTo, { type: "json" }); if (!tu) return err("notfound", 404); if (await blockedEither(me.id, hatTo)) return err("blocked", 403); }
@@ -1027,10 +1236,12 @@ async function route(req) {
           if (!u) return err("notfound", 404);
           const from = hasPro(u) && u.proUntil ? u.proUntil : Date.now();
           u.pro = row.plan; u.proUntil = from + (row.plan === "year" ? 365 : 30) * DAY;
+          // годовая Pro: «шапка в подарок на выбор» — человек сам выбирает любую обычную шапку (POST /hats/claim)
+          if (row.plan === "year") u.hatTk = (u.hatTk || 0) + 1;
           await U.setJSON(u.id, u);
         } else if (row.kind === "hat") {
           const buyer = await U.get(row.uid, { type: "json" });
-          if (!buyer || !(await hatGive(row.to || row.uid, row.plan, buyer, row.msg, row.anon))) return err("notfound", 404);
+          if (!buyer || !(await hatGive(row.to || row.uid, row.plan, buyer, row.msg, row.anon, false, "buy", row.amount))) return err("notfound", 404);
         } else {
           const s4 = await S.get(row.sid, { type: "json" }), o = PROMO[row.i];
           if (!s4 || !o) return err("notfound", 404);
@@ -1060,7 +1271,7 @@ async function route(req) {
     const f = String(new URL(req.url).searchParams.get("f") || "all"), now = Date.now(), days = { d1: 1, d7: 7, d30: 30 }[f];
     const all = (await list(U, "")).map((x) => x.v), sm = sameDev(all), nm = new Map(all.map((u) => [u.id, u.name]));
     let users = all;
-    if (days) users = users.filter((u) => u.ts && now - u.ts <= days * DAY);
+    if (days) users = users.filter((u) => u.ts && u.ts >= dayStart(days));
     else if (f === "pro") users = users.filter(hasPro);
     else if (f === "banned") users = users.filter((u) => banInfo(u));
     else if (f === "multi") users = users.filter((u) => (sm.get(u.id) || []).length);
@@ -1070,10 +1281,17 @@ async function route(req) {
     const via = (u) => (String(u.contact || "").startsWith("tg:") ? "telegram" : isMail(u.contact) ? (u.pw ? "email" : "google") : "phone");
     return json({ users: users.slice(0, 500).map((u) => ({ ...lite(u), ts: u.ts || null, via: via(u), ban: banInfo(u), plat: isPlat(u), proInfo: hasPro(u) ? { plan: u.pro, until: u.proUntil || null } : null, same: (sm.get(u.id) || []).map((id) => nm.get(id) || "?"), refs: rc.get(u.id) || 0 })) });
   }
+  // счётчики «ждёт действия» для кнопок админки в Настройках
+  if (p[0] === "admin" && p[1] === "counts" && m === "GET") {
+    if (!isPlat(me)) return err("forbidden", 403);
+    const RV = st("reviews");
+    const [pays, reps, revs] = await Promise.all([list(PAY, ""), list(RP, "r:"), list(RV, "v:")]);
+    return json({ pay: pays.filter((x) => x.v && (x.v.st === "pending" || x.v.st === "requested")).length, rep: reps.filter((x) => x.v && !x.v.st).length, rev: revs.filter((x) => x.v && !x.v.reply).length });
+  }
   if (p[0] === "admin" && p[1] === "stats" && m === "GET") {
     if (!isPlat(me)) return err("forbidden", 403);
     const now = Date.now(), users = (await list(U, "")).map((x) => x.v), sts = (await list(S, "")).map((x) => x.v), sm = sameDev(users);
-    const since = (d) => users.filter((u) => u.ts && now - u.ts <= d * DAY).length;
+    const since = (d) => users.filter((u) => u.ts && u.ts >= dayStart(d)).length;
     const pays = (await list(PAY, "p:")).map((x) => x.v), ok = pays.filter((x) => x.st === "approved");
     const buys = { approved: ok.length, pending: pays.filter((x) => x.st === "pending").length, sum: +ok.reduce((s, x) => s + (Number(x.amount) || 0), 0).toFixed(2), pro: ok.filter((x) => x.kind === "pro").length, promo: ok.filter((x) => x.kind === "promo").length, d30: ok.filter((x) => (x.at || x.ts) && now - (x.at || x.ts) <= 30 * DAY).length };
     { const rfs = (await list(PAY, "r:")).map((x) => x.v); buys.refunded = +rfs.filter((x) => x.st === "done").reduce((s, x) => s + (Number(x.amount) || 0), 0).toFixed(2); buys.rfwait = rfs.filter((x) => x.st === "requested").length; }
@@ -1082,7 +1300,7 @@ async function route(req) {
     { const par = new Map(), fd = (x) => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; }; const owner = new Map();
       for (const u of users) { par.set(u.id, u.id); if (!(u.devs || []).length) nodev++; for (const h of u.devs || []) { if (owner.has(h)) { const a = fd(owner.get(h)), c = fd(u.id); if (a !== c) par.set(c, a); } else owner.set(h, u.id); } }
       people = new Set(users.map((u) => fd(u.id))).size; }
-    return json({ people, nodev, users: users.length, d1: since(1), d7: since(7), d30: since(30), pro: users.filter(hasPro).length, banned: users.filter((u) => banInfo(u)).length, multi: users.filter((u) => (sm.get(u.id) || []).length).length, refs: (await keysOf(K, "ref:")).length, startups: sts.length, startups7: sts.filter((s) => s.ts && now - s.ts <= 7 * DAY).length, buys });
+    return json({ people, nodev, users: users.length, d1: since(1), d7: since(7), d30: since(30), pro: users.filter(hasPro).length, banned: users.filter((u) => banInfo(u)).length, multi: users.filter((u) => (sm.get(u.id) || []).length).length, refs: (await keysOf(K, "ref:")).length, startups: sts.length, startups7: sts.filter((s) => s.ts && now - s.ts <= 7 * DAY).length, buys, funnel: await (async () => { const js = (await list(J, "u:")).map((x) => ({ u: x.key.split(":")[1], s: x.key.split(":")[2], st: x.v && x.v.st })); const own = new Set(sts.map((s) => s.own)); const applied = new Set(js.map((x) => x.u)); const ok = js.filter((x) => x.st === "ok"); const teams = new Set(ok.map((x) => x.s)); return { users: users.length, creators: own.size, applied: applied.size, apps: js.length, accepted: ok.length, teams: teams.size }; })() });
   }
   // админ: «Отклонить жалобу» (нарушения нет) / вернуть в рассмотрение; сама жалоба не удаляется — остаётся в истории
   if (p[0] === "reports" && p[1] === "resolve" && m === "POST") {
@@ -1118,6 +1336,21 @@ async function route(req) {
     }
     return json({ startup: { id: s0.id, title: s0.title } });
   }
+  // «Вам могут подойти»: люди, чья роль совпадает с теми, кого ищет проект (только для владельца проекта)
+  if (p[0] === "match" && m === "GET") {
+    const sid = String(new URL(req.url).searchParams.get("sid") || "");
+    const s = sid ? await S.get(sid, { type: "json" }) : null;
+    if (!s || (s.own !== me.id && !isPlat(me))) return json({ users: [] });
+    const roles = Array.isArray(s.look) ? s.look : [];
+    if (!roles.length) return json({ users: [] });
+    const cand = [];
+    for (const x of await list(U, "")) { const u = x.v; if (!u || !u.id || u.id === me.id || u.id === s.own || u.ban || u.del || !roles.includes(u.role)) continue; cand.push(u); }
+    const sc = (u) => (u.verified ? 4 : 0) + (u.photo ? 2 : 0) + (u.about ? 1 : 0) + (u.uname ? 1 : 0);
+    cand.sort((a, b) => sc(b) - sc(a) || (b.ts || 0) - (a.ts || 0));
+    const out = [];
+    for (const u of cand) { if (out.length >= 6) break; const j = await J.get("u:" + u.id + ":" + sid, { type: "json" }); if (j && j.st === "ok") continue; if (await blockedEither(me.id, u.id)) continue; out.push({ ...lite(u), about: String(u.about || "").slice(0, 90), verified: !!u.verified, applied: !!j }); }
+    return json({ users: out });
+  }
   if (p[0] === "users" && !p[1] && m === "GET") {
     const q = String(new URL(req.url).searchParams.get("q") || "").trim().replace(/^@/, "").toLowerCase();
     if (q.length < 2) return json({ users: [] });
@@ -1139,6 +1372,33 @@ async function route(req) {
     await K.delete("frq:" + me.id + ":" + fid);
     if (b.ok) { await F.set("f:" + me.id + ":" + fid, "1"); await F.set("g:" + fid + ":" + me.id, "1"); await notify(fid, "frok", { n: me.name, uid: me.id }); }
     return json({ ok: true });
+  }
+  // ОТЗЫВЫ О ЧЕЛОВЕКЕ: оставить может только тот, кто был с ним в одной команде (создатель и принятый участник)
+  if (p[0] === "users" && p[1] && p[2] === "rates") {
+    const tid = String(p[1]);
+    const together = async () => {
+      if (tid === me.id) return false;
+      for (const x of await list(S, "")) { const s = x.v; if (!s || !s.id) continue;
+        if (s.own === me.id) { const j = await J.get("u:" + tid + ":" + s.id, { type: "json" }); if (j && j.st === "ok") return true; }
+        else if (s.own === tid) { const j = await J.get("u:" + me.id + ":" + s.id, { type: "json" }); if (j && j.st === "ok") return true; } }
+      return false;
+    };
+    if (m === "GET") {
+      const L = (await list(K, "urt:" + tid + ":")).map((x) => x.v).sort((a, b) => b.at - a.at);
+      const avg = L.length ? Math.round((L.reduce((s, x) => s + x.s, 0) / L.length) * 10) / 10 : 0;
+      const items = [];
+      for (const x of L.slice(0, 20)) { const u = await U.get(x.from, { type: "json" }); if (u) items.push({ u: lite(u), s: x.s, t: x.t, at: x.at }); }
+      const mine = L.find((x) => x.from === me.id) || null;
+      return json({ avg, n: L.length, items, can: await together(), mine: mine ? { s: mine.s, t: mine.t } : null });
+    }
+    if (m === "POST") {
+      if (!(await together())) return err("not_team", 403);
+      const st = Math.max(1, Math.min(5, Math.round(Number(b.s) || 0)));
+      await K.set("urt:" + tid + ":" + me.id, JSON.stringify({ from: me.id, s: st, t: clip(b.t, 300), at: Date.now() }));
+      await notify(tid, "urt", { by: me.id, bn: me.name, s: st });
+      return json({ ok: true });
+    }
+    if (m === "DELETE") { await K.delete("urt:" + tid + ":" + me.id); return json({ ok: true }); }
   }
   if (p[0] === "users" && p[1] && (p[2] === "followers" || p[2] === "following") && m === "GET") {
     if (p[1] !== me.id && !isPlat(me)) { const t0 = await U.get(p[1], { type: "json" }); if (t0 && t0.privp && !(await F.get("f:" + t0.id + ":" + me.id))) return json({ users: [], closed: true }); }
@@ -1237,11 +1497,13 @@ async function route(req) {
       return json({ ok: true });
     }
     if (!p[2] && m === "GET") {
+      // «Кто смотрел профиль»: одна отметка на зрителя (последний просмотр); админ при модерации не считается
+      if (t.id !== me.id && !isPlat(me)) await K.setJSON("pvw:" + t.id + ":" + me.id, { at: Date.now() });
       const mem0 = await memberSet(); const projects = await withPC((await list(S, "")).map((x) => viewS(x.v, mem0)).filter((x) => x.own === t.id && (!x.hp || t.id === me.id || isPlat(me))).sort((a, b) => b.ts - a.ts));
       // закрытый профиль: посторонним — только имя, фото, роль и счётчики (стартапы при этом остаются в ленте)
       const isF = !!(await F.get("f:" + t.id + ":" + me.id)), closed = !!t.privp && t.id !== me.id && !isF && !isPlat(me);
-      if (closed) return json({ user: { ...pubUser(t), about: "", links: [], pins: [] }, closed: true, requested: !!(await K.get("frq:" + t.id + ":" + me.id)), ls: lsOut(t, await K.get("ls:" + t.id)), projects: [], nproj: projects.length, followers: (await keysOf(F, "f:" + t.id + ":")).length, following: (await keysOf(F, "g:" + t.id + ":")).length, isFollowing: false, iBlocked: !!(await BL.get("b:" + me.id + ":" + t.id)), blockedMe: !!(await BL.get("b:" + t.id + ":" + me.id)) });
-      return json({ user: pubUser(t), ls: lsOut(t, await K.get("ls:" + t.id)), projects, followers: (await keysOf(F, "f:" + t.id + ":")).length, following: (await keysOf(F, "g:" + t.id + ":")).length, isFollowing: !!(await F.get("f:" + t.id + ":" + me.id)), iBlocked: !!(await BL.get("b:" + me.id + ":" + t.id)), blockedMe: !!(await BL.get("b:" + t.id + ":" + me.id)), ...(isPlat(me) ? { ban: banInfo(t), lim: limInfo(t), plat: isPlat(t), vreq: t.vreq || null, proInfo: hasPro(t) ? { plan: t.pro, until: t.proUntil || null } : null, same: await (async () => { const all = (await list(U, "")).map((x) => x.v), ids = sameDev(all).get(t.id) || []; return all.filter((u) => ids.includes(u.id)).map(lite); })(), invited: await refList(t.id, "ref:"), invitedX: await refList(t.id, "refx:") } : {}) });
+      if (closed) return json({ user: { ...pubUser(t), about: "", links: [], pins: [] }, closed: true, requested: !!(await K.get("frq:" + t.id + ":" + me.id)), ls: await lsFor(t, await K.get("ls:" + t.id)), projects: [], nproj: projects.length, followers: (await keysOf(F, "f:" + t.id + ":")).length, following: (await keysOf(F, "g:" + t.id + ":")).length, isFollowing: false, iBlocked: !!(await BL.get("b:" + me.id + ":" + t.id)), blockedMe: !!(await BL.get("b:" + t.id + ":" + me.id)) });
+      return json({ user: pubUser(t), ls: await lsFor(t, await K.get("ls:" + t.id)), projects, followers: (await keysOf(F, "f:" + t.id + ":")).length, following: (await keysOf(F, "g:" + t.id + ":")).length, isFollowing: !!(await F.get("f:" + t.id + ":" + me.id)), iBlocked: !!(await BL.get("b:" + me.id + ":" + t.id)), blockedMe: !!(await BL.get("b:" + t.id + ":" + me.id)), ...(isPlat(me) ? { ban: banInfo(t), lim: limInfo(t), plat: isPlat(t), vreq: t.vreq || null, proInfo: hasPro(t) ? { plan: t.pro, until: t.proUntil || null } : null, same: await (async () => { const all = (await list(U, "")).map((x) => x.v), ids = sameDev(all).get(t.id) || []; return all.filter((u) => ids.includes(u.id)).map(lite); })(), invited: await refList(t.id, "ref:"), invitedX: await refList(t.id, "refx:") } : {}) });
     }
   }
 
@@ -1269,8 +1531,11 @@ async function route(req) {
     // запись для клиента: счётчики лайков/комментариев, лайкнул ли я, видел ли я (для историй)
     const out = async (v, full) => {
       const [lk, cm] = await Promise.all([keysOf(PO, "l:" + v.id + ":"), keysOf(PO, "c:" + v.id + ":")]);
-      const o = { id: v.id, kind: v.kind, a: v.a, sid: v.sid || null, ts: v.ts, until: v.until || null, items: v.items || [], text: v.text || "", bg: v.bg || 0, tp: v.tp || null, tags: v.tagU || [], likes: lk.length, liked: lk.includes("l:" + v.id + ":" + me.id), comments: cm.length };
+      const o = { id: v.id, kind: v.kind, a: v.a, sid: v.sid || null, ts: v.ts, until: v.until || null, items: v.items || [], text: v.text || "", bg: v.bg || 0, tp: v.tp || null, tags: v.tagU || [], sp: v.spT || [], likes: lk.length, liked: lk.includes("l:" + v.id + ":" + me.id), comments: cm.length };
       if (v.a === me.id) { o.vis = v.vis || "all"; o.sel = v.sel || []; if (v.kind === "story") o.views = (await keysOf(PO, "v:" + v.id + ":")).length; }
+      // просмотры публикации — видят все (как в Instagram у Reels); правка текста — время ed
+      if (v.kind !== "story") o.views = (await keysOf(PO, "v:" + v.id + ":")).length;
+      if (v.ed) o.ed = v.ed;
       if (v.kind === "story") o.seen = v.a === me.id || !!(await PO.get("v:" + v.id + ":" + me.id));
       if (full) o.u = await author(v.a);
       return o;
@@ -1314,9 +1579,12 @@ async function route(req) {
       // отметить можно только существующих людей, не больше 10; заблокированные — нет
       const tagU = [];
       for (const uid of [...new Set((Array.isArray(b.tags) ? b.tags : []).map(String))].slice(0, 10)) { if (uid === me.id) continue; const u = await U.get(uid, { type: "json" }); if (u && !(await blockedEither(me.id, uid))) tagU.push(lite(u)); }
+      // отмеченные проекты (до 3): только существующие; храним id и название на момент публикации
+      const spT = [];
+      if (kind === "post") for (const ps of [...new Set((Array.isArray(b.sp) ? b.sp : []).map(String))].slice(0, 3)) { const st = await S.get(ps, { type: "json" }); if (st) spT.push({ id: st.id, t: String(st.title || "").slice(0, 60) }); }
       const id = rid(), ts = now, until = kind === "story" ? ts + DAY : null;
       const key = kind === "story" ? "y:" + me.id + ":" + String(ts).padStart(13, "0") + ":" + id : "p:" + (sid ? "s_" + sid : "u_" + me.id) + ":" + String(ts).padStart(13, "0") + ":" + id;
-      const v = { id, kind, a: me.id, sid, ts, until, items, text, bg: Math.max(0, Math.min(7, Number(b.bg) || 0)), vis, sel, tags: tagU.map((x) => x.id), tagU };
+      const v = { id, kind, a: me.id, sid, ts, until, items, text, bg: Math.max(0, Math.min(7, Number(b.bg) || 0)), vis, sel, tags: tagU.map((x) => x.id), tagU, spT };
       // текст поверх фото/видео в истории: высота (доля от 0,08 до 0,92), цвет (0–5), подложка
       if (kind === "story" && items.length && text && b.tp && typeof b.tp === "object") v.tp = { y: Math.max(0.08, Math.min(0.92, Number(b.tp.y) || 0.5)), c: Math.max(0, Math.min(5, Math.floor(Number(b.tp.c) || 0))), b: !!b.tp.b };
       await PO.setJSON(key, v); await PO.set("i:" + id, key);
@@ -1368,6 +1636,17 @@ async function route(req) {
     if (!(await canSee(pv))) return err("notfound", 404);
     if (!p[2] && m === "GET") return json({ post: await out(pv, true) });
     if (!p[2] && m === "DELETE") { if (pv.a !== me.id && !isPlat(me)) return err("forbidden", 403); await delPost(pkey, pv); return json({ ok: true }); }
+    // изменить подпись публикации (только автор); порядок/удаление фото: items — список mid из уже прикреплённых
+    if (!p[2] && m === "PUT") {
+      if (pv.a !== me.id) return err("forbidden", 403);
+      const text = clip(b.text, pv.kind === "story" ? 300 : 2200);
+      let items = pv.items || [];
+      if (Array.isArray(b.items)) { const keep = b.items.map(String); const nx = keep.map((mid) => items.find((x) => x.mid === mid)).filter(Boolean); if (nx.length || text) { for (const it of items) if (!keep.includes(it.mid)) { await M.delete("yb/" + it.mid); await M.delete("ym/" + it.mid); } items = nx; } }
+      if (!items.length && !text) return err("fields");
+      const nv = { ...pv, text, items, ed: now };
+      await PO.setJSON(pkey, nv);
+      return json({ post: await out(nv, true) });
+    }
     if (p[2] === "like" && (m === "POST" || m === "DELETE")) {
       if (m === "POST") { await PO.set("l:" + pv.id + ":" + me.id, String(now)); if (pv.a !== me.id && !(await K.get("pln:" + pv.id + ":" + me.id))) { await K.set("pln:" + pv.id + ":" + me.id, "1"); await notify(pv.a, "plike", { n: me.name, uid: me.id, pid: pv.id, st: pv.kind === "story" ? 1 : 0, go: pv.kind === "story" ? "/#go=y:" + pv.a : "/#go=p:" + pv.id }); } }
       else await PO.delete("l:" + pv.id + ":" + me.id);
@@ -1379,7 +1658,7 @@ async function route(req) {
       const users = (await Promise.all(lk.map(async ({ key, v }) => ({ ...(await author(key.split(":")[2])), at: Number(v) || 0 })))).filter((x) => x && x.id);
       return json({ users });
     }
-    if (p[2] === "seen" && m === "POST") { if (pv.a !== me.id && !(await PO.get("v:" + pv.id + ":" + me.id))) await PO.set("v:" + pv.id + ":" + me.id, String(now)); return json({ ok: true }); }
+    if (p[2] === "seen" && m === "POST") { if (pv.a !== me.id && !(await PO.get("v:" + pv.id + ":" + me.id))) await PO.set("v:" + pv.id + ":" + me.id, String(now)); return json({ ok: true, views: pv.kind !== "story" ? (await keysOf(PO, "v:" + pv.id + ":")).length : undefined }); }
     // кто посмотрел историю и кто лайкнул — только автору
     if (p[2] === "views" && m === "GET") {
       if (pv.a !== me.id) return err("forbidden", 403);
@@ -1389,6 +1668,9 @@ async function route(req) {
     }
     if (p[2] === "comments" && m === "GET") {
       const cs = (await list(PO, "c:" + pv.id + ":")).map((x) => ({ k: x.key, ...x.v })).sort((a1, b1) => a1.ts - b1.ts).slice(-200);
+      // лайки комментариев: ключ "q:<ключ комментария>:<uid>"
+      const ql = await keysOf(PO, "q:c:" + pv.id + ":");
+      for (const c of cs) { const pre = "q:" + c.k + ":"; const mine = ql.filter((x) => x.startsWith(pre)); c.lk = mine.length; c.liked = mine.includes(pre + me.id); }
       return json({ comments: cs });
     }
     if (p[2] === "comments" && m === "POST") {
@@ -1396,15 +1678,32 @@ async function route(req) {
       const text = clip(b.text, 1000); if (!text) return err("fields");
       if (!isPlat(me) && (await dayCap("pcm", 200))) return err("cap", 429);
       const c = { u: me.id, n: me.name, ph: okImg(me.thumb) || null, text, ts: now };
+      // ответ на комментарий: {re: ключ комментария}
+      let reC = null;
+      if (b.re && String(b.re).startsWith("c:" + pv.id + ":")) { reC = await PO.get(String(b.re), { type: "json" }); if (reC) c.re = { k: String(b.re), u: reC.u, n: reC.n }; }
       const ck = "c:" + pv.id + ":" + String(now).padStart(13, "0") + ":" + rid(); await PO.setJSON(ck, c);
       if (pv.a !== me.id) await notify(pv.a, "pcom", { n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), go: "/#go=p:" + pv.id });
+      if (reC && reC.u !== me.id && reC.u !== pv.a) await notify(reC.u, "pcom", { n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), go: "/#go=p:" + pv.id });
       return json({ comment: { k: ck, ...c } });
     }
     if (p[2] === "comments" && p[3] && m === "DELETE") {
       const ck = decodeURIComponent(p[3]); if (!ck.startsWith("c:" + pv.id + ":")) return err("notfound", 404);
       const c = await PO.get(ck, { type: "json" }); if (!c) return json({ ok: true });
       if (c.u !== me.id && pv.a !== me.id && !isPlat(me)) return err("forbidden", 403);
-      await PO.delete(ck); return json({ ok: true });
+      await PO.delete(ck); for (const qk of await keysOf(PO, "q:" + ck + ":")) await PO.delete(qk); return json({ ok: true });
+    }
+    // лайк комментария / жалоба на комментарий
+    if (p[2] === "comments" && p[3] && (p[4] === "like" || p[4] === "report")) {
+      const ck = decodeURIComponent(p[3]); if (!ck.startsWith("c:" + pv.id + ":")) return err("notfound", 404);
+      const c = await PO.get(ck, { type: "json" }); if (!c) return err("notfound", 404);
+      if (p[4] === "like") {
+        if (m === "POST") await PO.set("q:" + ck + ":" + me.id, String(now)); else if (m === "DELETE") await PO.delete("q:" + ck + ":" + me.id); else return err("notfound", 404);
+        return json({ lk: (await keysOf(PO, "q:" + ck + ":")).length, liked: m === "POST" });
+      }
+      if (m !== "POST") return err("notfound", 404);
+      if (!isPlat(me) && (await dayCap("rep", 10))) return err("wait", 429);
+      await RP.setJSON("r:" + String(now).padStart(13, "0") + ":" + rid(), { by: me.id, target: c.u, pid: pv.id, ptext: "💬 " + String(c.text || "").slice(0, 120), cat: clip(b.cat, 60) || "Другое", ts: now });
+      return json({ ok: true });
     }
     if (p[2] === "report" && m === "POST") {
       if (!isPlat(me) && (await dayCap("rep", 10))) return err("wait", 429);
@@ -1419,7 +1718,7 @@ async function route(req) {
     if (!p[1] && m === "GET") {
       const evs = (await list(EV, "e:")).map((x) => x.v).filter((e) => e.when > Date.now() - DAY).sort((a, b) => a.when - b.when);
       const out = [];
-      for (const e of evs) { const g = await list(EV, "g:" + e.id + ":"); out.push({ ...evPub(e, g.length), me: g.some((x) => x.key.endsWith(":" + me.id)) }); }
+      for (const e of evs) { const g = await list(EV, "g:" + e.id + ":"); const mine = g.find((x) => x.key.endsWith(":" + me.id)); out.push({ ...evPub(e, g.length), me: !!mine, pass: mine && mine.v && typeof mine.v === "object" ? mine.v.n || null : null }); }
       return json({ events: out });
     }
     if (!p[1] && m === "POST") {
@@ -1427,28 +1726,34 @@ async function route(req) {
       const title = clip(b.title, 80), place = clip(b.place, 120), desc = clip(b.desc, 1000), when = Number(b.when);
       if (!title || !place || !(when > Date.now())) return err("fields");
       const pr = Number(b.price), price = Number.isFinite(pr) && pr >= 0 && pr <= 100000 ? Math.round(pr) : 200;
-      const e = { id: rid(), title, place, desc, when, price, ts: Date.now() };
+      const st = Number(b.seats), seats = Number.isFinite(st) && st > 0 && st <= 100000 ? Math.round(st) : 0, entry = b.entry === "pass" ? "pass" : "paid";
+      const e = { id: rid(), title, place, desc, when, price, seats, entry, ts: Date.now() };
       await EV.setJSON("e:" + e.id, e);
       await NT.setJSON("all:" + String(Date.now()).padStart(13, "0") + ":" + rid(), { k: "event", t: title, eid: e.id, when, ts: Date.now() });
       return json({ event: evPub(e, 0) });
     }
     const e = p[1] && (await EV.get("e:" + p[1], { type: "json" }));
     if (!e) return err("notfound", 404);
+    // «Пойду»: выдаётся пропуск с номером (номера не повторяются, даже если кто-то отменил); мест не больше seats
     if (p[2] === "go" && m === "POST") {
       const k = "g:" + e.id + ":" + me.id;
-      if (await EV.get(k)) await EV.delete(k); else await EV.set(k, String(Date.now()));
-      return json({ ok: true });
+      if (await EV.get(k)) { await EV.delete(k); return json({ ok: true, going: false }); }
+      if (e.seats && (await keysOf(EV, "g:" + e.id + ":")).length >= e.seats) return err("full", 409);
+      const n = (Number(await EV.get("n:" + e.id)) || 0) + 1; await EV.set("n:" + e.id, String(n));
+      await EV.setJSON(k, { at: Date.now(), n });
+      return json({ ok: true, going: true, pass: n });
     }
     if (p[2] === "people" && m === "GET") {
       if (!isPlat(me)) return err("forbidden", 403);
       const out = [];
-      for (const { key } of await list(EV, "g:" + e.id + ":")) { const u = await U.get(key.split(":")[2], { type: "json" }); if (u) out.push(lite(u)); }
+      for (const { key, v } of await list(EV, "g:" + e.id + ":")) { const u = await U.get(key.split(":")[2], { type: "json" }); if (u) out.push({ ...lite(u), pass: v && typeof v === "object" ? v.n || null : null }); }
+      out.sort((a1, b1) => (a1.pass || 1e9) - (b1.pass || 1e9));
       return json({ users: out });
     }
     if (!p[2] && m === "DELETE") {
       if (!isPlat(me)) return err("forbidden", 403);
       for (const { key } of await list(EV, "g:" + e.id + ":")) await EV.delete(key);
-      await EV.delete("e:" + e.id);
+      await EV.delete("n:" + e.id); await EV.delete("e:" + e.id);
       return json({ ok: true });
     }
     return err("notfound", 404);
@@ -1481,13 +1786,28 @@ async function route(req) {
   if (p[0] === "announce" && m === "POST") {
     if (!isPlat(me)) return err("forbidden", 403);
     const text = clip(b.text, 500); if (!text) return err("text");
-    await NT.setJSON("all:" + String(Date.now()).padStart(13, "0") + ":" + rid(), { k: "news", text, ts: Date.now() });
+    const h = clip(b.h, 80), v = clip(b.v, 12);
+    await NT.setJSON("all:" + String(Date.now()).padStart(13, "0") + ":" + rid(), { k: "news", text, ...(h ? { h } : {}), ...(v ? { v } : {}), ts: Date.now() });
     return json({ ok: true });
   }
   /* ОТЗЫВЫ о приложении/сайте: оценка 1–5 + текст. Админ отвечает сам или берёт черновик ИИ; можно включить автоответ ИИ. */
   if (p[0] === "reviews") {
     const RV = st("reviews");
     const RK = /^v:\d{13}:[A-Za-z0-9_-]+$/;
+    // один раз: у каждого человека остаётся только ПОСЛЕДНИЙ отзыв, повторные удаляются (лимит — 1 отзыв на человека)
+    if ((await K.get("rvdedup1")) !== "1") {
+      const all = (await list(RV, "v:")).sort((a, c) => (c.v.ts || 0) - (a.v.ts || 0)), seenU = new Set();
+      for (const x of all) { if (!x.v || !x.v.by) continue; if (seenU.has(x.v.by)) await RV.delete(x.key); else { seenU.add(x.v.by); await K.set("rvme:" + x.v.by, x.key); } }
+      await K.set("rvdedup1", "1");
+    }
+    // лайк отзыва: POST/DELETE /reviews/like {k}
+    if (p[1] === "like" && (m === "POST" || m === "DELETE")) {
+      const key = String(b.k || ""); if (!RK.test(key)) return err("k");
+      if (!(await RV.get(key))) return err("not_found", 404);
+      const lk = "rvl:" + key + ":" + me.id;
+      if (m === "POST") await K.set(lk, "1"); else await K.delete(lk);
+      return json({ ok: true, n: (await keysOf(K, "rvl:" + key + ":")).length });
+    }
     const sendReply = async (key, r, text, auto) => {
       r.reply = clip(text, 1000); r.rat = Date.now(); r.rby = auto ? "ai" : me.id; r.rauto = !!auto;
       await RV.setJSON(key, r);
@@ -1496,10 +1816,11 @@ async function route(req) {
     if (!p[1] && m === "POST") {
       const stars = Math.round(Number(b.stars)), text = clip(b.text, 1000);
       if (!(stars >= 1 && stars <= 5)) return err("stars");
-      if (await dayCap("rv", 3)) return err("cap", 429);
+      { const k0 = await K.get("rvme:" + me.id); if (k0 && (await RV.get(k0))) return err("one", 409); }
+      if (await dayCap("rv", 1)) return err("cap", 429);
       const r = { by: me.id, stars, text, where: b.where === "site" ? "site" : "app", lang: ["ru", "en", "ky"].includes(b.lang) ? b.lang : "ru", ts: Date.now() };
       const key = "v:" + String(r.ts).padStart(13, "0") + ":" + rid();
-      await RV.setJSON(key, r);
+      await RV.setJSON(key, r); await K.set("rvme:" + me.id, key);
       const job = (async () => {
         try {
           const seenR = new Set();
@@ -1517,8 +1838,27 @@ async function route(req) {
       return json({ ok: true });
     }
     if (p[1] === "mine" && m === "GET") {
-      const mine = (await list(RV, "v:")).map((x) => x.v).filter((x) => x.by === me.id).sort((a, c) => c.ts - a.ts).slice(0, 20);
-      return json({ reviews: mine.map((x) => ({ stars: x.stars, text: x.text, where: x.where, ts: x.ts, reply: x.reply || null, rat: x.rat || null, rauto: !!x.rauto })) });
+      const mine = (await list(RV, "v:")).map((x) => ({ ...x.v, rk: x.key })).filter((x) => x.by === me.id).sort((a, c) => c.ts - a.ts).slice(0, 20);
+      return json({ reviews: mine.map((x) => ({ rk: x.rk, stars: x.stars, text: x.text, where: x.where, ts: x.ts, reply: x.reply || null, rat: x.rat || null })) });
+    }
+    // отзывы всех пользователей (видят все, кто вошёл): последние 50 с текстом
+    if (p[1] === "all" && m === "GET") {
+      const all = (await list(RV, "v:")).map((x) => ({ ...x.v, rk: x.key })).sort((a, c) => c.ts - a.ts);
+      const n = all.length, avg = n ? +(all.reduce((s, x) => s + x.stars, 0) / n).toFixed(1) : 0;
+      const rows = all.filter((x) => x.text).slice(0, 50), ids = [...new Set(rows.map((x) => x.by))], us = new Map();
+      await Promise.all(ids.map(async (id) => { const u = await U.get(id, { type: "json" }); if (u) us.set(id, lite(u)); }));
+      const lks = await keysOf(K, "rvl:"), lc = new Map(), lm = new Set();
+      for (const k of lks) { const i = k.lastIndexOf(":"), rk = k.slice(4, i), uid = k.slice(i + 1); lc.set(rk, (lc.get(rk) || 0) + 1); if (uid === me.id) lm.add(rk); }
+      return json({ n, avg, reviews: rows.filter((x) => us.has(x.by)).map((x) => ({ rk: x.rk, stars: x.stars, text: x.text, ts: x.ts, reply: x.reply || null, by: us.get(x.by), mine: x.by === me.id, likes: lc.get(x.rk) || 0, liked: lm.has(x.rk) })) });
+    }
+    // удалить отзыв: свой — автор, любой — админ
+    if (!p[1] && m === "DELETE") {
+      const key = String(b.k || ""); if (!RK.test(key)) return err("k");
+      const r = await RV.get(key, { type: "json" }); if (!r) return json({ ok: true });
+      if (r.by !== me.id && !isPlat(me)) return err("forbidden", 403);
+      await RV.delete(key); if ((await K.get("rvme:" + r.by)) === key) await K.delete("rvme:" + r.by);
+      for (const lk of await keysOf(K, "rvl:" + key + ":")) await K.delete(lk);
+      return json({ ok: true });
     }
     if (!isPlat(me)) return err("forbidden", 403);
     if (!p[1] && m === "GET") {
@@ -1610,10 +1950,11 @@ async function route(req) {
       if (b.cat !== undefined) { if (!CATS.includes(b.cat)) return err("fields"); s.cat = b.cat; }
       if (b.city !== undefined) s.city = clip(b.city, 40);
       if (b.priv !== undefined) s.priv = !!b.priv;
+      if (Array.isArray(b.stg)) s.stg = b.stg.slice(0, 12).map((x) => ({ t: clip(x && x.t, 60), d: !!(x && x.d) })).filter((x) => x.t); // этапы проекта: что сделано, что дальше if (b.hf !== undefined) s.hf = !!b.hf; // «скрыть из ленты»: проекта нет в ленте ни у кого, но он есть в профиле и открывается по ссылке
       if (b.hp !== undefined) s.hp = !!b.hp; // «скрыть из профиля»: проект остаётся в ленте и по ссылке, но в профиле автора его видит только автор (и админ)
       if (b.logo !== undefined) { const lg = String(b.logo || ""); s.logo = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(lg) && lg.length < 40000 ? lg : null; }
       // записываем только поля, которые меняет создатель, на свежую копию проекта: участники, вложения и чат, изменённые в это же время, не теряются
-      const ED = ["links", "pay", "title", "short", "full", "look", "cat", "city", "priv", "hp", "logo"], ch = {};
+      const ED = ["links", "pay", "title", "short", "full", "look", "cat", "city", "priv", "hp", "hf", "stg", "logo"], ch = {};
       for (const f of ED) if (b[f] !== undefined) ch[f] = s[f];
       const fresh = await patchS(sid, (x) => Object.assign(x, ch));
       return json({ startup: fresh || s });
@@ -1816,7 +2157,7 @@ async function route(req) {
       const msgs = await Promise.all((await gMsgsLast(sid, 200)).map(async (x) => (x.poll ? { ...x, poll: pollView(await pollFill(x.k, x.poll), me.id) } : x)));
       const ids = [s.own, ...(await list(J, "s:" + sid + ":")).filter((x) => x.v.st === "ok").map((x) => x.key.split(":")[2])];
       const members = [];
-      for (const id of ids) { const u = await U.get(id, { type: "json" }); if (u) members.push({ ...lite(u), owner: id === s.own, admin: (ch.admins || []).includes(id), _h: !!u.hideLs }); }
+      for (const id of ids) { const u = await U.get(id, { type: "json" }); if (u) members.push({ ...lite(u), owner: id === s.own, admin: (ch.admins || []).includes(id), _h: !!u.hideLs || (u.lsv === "fol" && id !== me.id && !(await F.get("f:" + me.id + ":" + id))) }); }
       const pins = (ch.pins || []).filter((k) => pinAlive(ch.pinBy, k)).map((k) => msgs.find((x) => x.k === k)).filter(Boolean);
       // «прочитано» в группе: самое позднее время, когда кто-то из ДРУГИХ участников открывал чат
       const rdAll = await Promise.all(ids.filter((id) => id !== me.id).map((id) => K.get("seen:" + id + ":" + sid)));
@@ -2119,7 +2460,7 @@ async function route(req) {
     if (m === "PUT") {
       const out = {};
       if (Array.isArray(b.arch)) { out.arch = okIds(b.arch, 500); await K.setJSON("arch:" + me.id, out.arch); }
-      if (Array.isArray(b.pins)) { out.pins = okIds(b.pins, 5); await K.setJSON("cpin:" + me.id, out.pins); }
+      if (Array.isArray(b.pins)) { out.pins = okIds(b.pins, hasPro(me) ? 10 : 5) /* закреплённые чаты: 5, с Pro — 10 */; await K.setJSON("cpin:" + me.id, out.pins); }
       return json({ ok: true, ...out });
     }
   }
@@ -2178,7 +2519,7 @@ async function route(req) {
       return json({ ok: true });
     }
     if (b.op === "del") {
-      if (msg.from !== me.id && !(ctx.g && ctx.admin)) return err("forbidden", 403);
+      if (ctx.g && msg.from !== me.id && !ctx.admin) return err("forbidden", 403); // в личном чате любой из двоих может удалить сообщение у обоих (как в Telegram)
       await C.delete(k);
       if (msg.poll) await pollDrop(k);
       if (msg.att) await delFile(msg.att.id, msg.att);
@@ -2267,10 +2608,10 @@ async function route(req) {
         const newK = keys.filter((k) => keyTs(k) > seen).slice(-99);
         const got = await getMany(C, [...new Set([...newK, ...(lastK ? [lastK] : [])])]);
         const fresh = got.filter((x) => keyTs(x.key) > seen && x.v.from !== me.id && !x.v.sys).map((x) => x.v), lv = got.find((x) => x.key === lastK), last = lv && lv.v;
-        return { sid: s0.id, title: s0.title, photo: okImg(s0.chat && s0.chat.photo) || okImg(s0.logo), last: last ? (pvT(last.text) || (last.att ? last.att.name : last.poll ? "📊 " + last.poll.q : "")).slice(0, 60) : "", ts: last ? last.ts : s0.ts, unread: muted ? 0 : fresh.length, mention: fresh.filter((x) => (x.mn || []).includes(me.id)).length, muted };
+        return { sid: s0.id, title: s0.title, photo: okImg(s0.chat && s0.chat.photo) || okImg(s0.logo), last: last ? (pvT(last.text) || (last.att ? last.att.name : last.poll ? "📊 " + last.poll.q : "")).slice(0, 60) : "", ts: last ? last.ts : s0.ts, lby: last && !last.sys ? (last.from === me.id ? "me" : String(last.name || "").slice(0, 40)) : "", unread: muted ? 0 : fresh.length, mention: fresh.filter((x) => (x.mn || []).includes(me.id)).length, muted };
       }))).filter(Boolean);
       // фото и актуальное имя собеседника в личных чатах
-      await Promise.all(rows.map(async (r) => { if (!r.wid) return; const [pu, lsv] = await Promise.all([U.get(r.wid, { type: "json" }), K.get("ls:" + r.wid)]); if (pu) { r.wph = okImg(pu.thumb); r.ls = lsOut(pu, lsv); if (String(r.cid).startsWith("dm_")) r.title = pu.name; else r.with = pu.name; } else r.gone = true; }));
+      await Promise.all(rows.map(async (r) => { if (!r.wid) return; const [pu, lsv] = await Promise.all([U.get(r.wid, { type: "json" }), K.get("ls:" + r.wid)]); if (pu) { r.wph = okImg(pu.thumb); r.ls = await lsFor(pu, lsv); if (String(r.cid).startsWith("dm_")) r.title = pu.name; else r.with = pu.name; } else r.gone = true; }));
       // личные чаты «без звука» — одним запросом списка ключей
       const mpx = "mute:" + me.id + ":", muteSet = new Set((await keysOf(K, mpx)).map((k) => k.slice(mpx.length)));
       for (const r of rows) if (muteSet.has(String(r.cid))) r.muted = true;
@@ -2345,7 +2686,7 @@ async function route(req) {
       if (mine && (mine.unread || (mine.rd || 0) < lastTs)) { mine.unread = 0; mine.rd = Date.now(); mine.rdh = [...(mine.rdh || []), mine.rd].slice(-60); await I.setJSON(me.id + ":" + cid, mine); }
       let peer = dA.other ? await I.get(dA.other.id + ":" + cid, { type: "json" }) : null;
       if (dA.sup && me.id === dA.sup) peer = (await Promise.all((await adminUsers()).map((a) => I.get(a.id + ":" + cid, { type: "json" })))).filter(Boolean).sort((x, y) => (y.rd || 0) - (x.rd || 0))[0] || null;
-      const peerLs = dA.other ? lsOut(dA.other, await K.get("ls:" + dA.other.id)) : 0;
+      const peerLs = dA.other ? await lsFor(dA.other, await K.get("ls:" + dA.other.id)) : 0;
       return json({ messages: rows, pins, pinBy, gone: !!dA.gone, peerRd: (peer && peer.rd) || 0, peerRdh: (peer && peer.rdh) || [], peerLs });
     }
     if (p[2] === "messages" && m === "POST") {
