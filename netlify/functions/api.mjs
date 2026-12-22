@@ -296,7 +296,7 @@ async function list(store, prefix) {
   const { blobs } = await store.list({ prefix });
   return (await Promise.all(blobs.map(async (b) => ({ key: b.key, v: await store.get(b.key, { type: "json" }) })))).filter((x) => x.v);
 }
-const pub = (u) => ({ id: u.id, name: u.name, contact: u.contact, role: u.role, about: u.about || "", uname: u.uname || null, photo: okImg(u.photo), thumb: okImg(u.thumb), hasPw: !!u.pw, links: u.links || [], lnames: u.lnames || [], pro: hasPro(u) ? u.pro : null, proUntil: u.proUntil || null, pins: u.pins || [], orig: !!(u.orig && u.photo), lim: limInfo(u), gender: u.gender || null, byear: u.byear || null, verified: u.verified ? u.verified.at : null, vreq: u.vreq || null, hideLs: !!u.hideLs, lsv: u.lsv || "", agr: u.agr || u.ts || 0, agrv: u.agrv || "", cover: okImg(u.cover), hat: hatOn(u), hatTk: u.hatTk || 0, gbox: u.gbox && !u.gbOpen ? 1 : 0, hats: (u.hats || []).filter((x) => HATS[x.id]).map((x, i) => ({ i, id: x.id, n: x.n || 0, at: x.at, from: x.from || null, fn: x.fn || null, anon: !!x.anon, msg: x.msg || "", hid: !!x.hid, pg: !!x.pg, m: x.m || 0, how: x.how || (x.from ? "gift" : (x.pg ? (u.gbOpen && u.gbOpen.id === x.id ? "gbox" : "pro") : "got")) })) });
+const pub = (u) => ({ id: u.id, name: u.name, contact: u.contact, role: u.role, about: u.about || "", uname: u.uname || null, photo: okImg(u.photo), thumb: okImg(u.thumb), hasPw: !!u.pw, links: u.links || [], lnames: u.lnames || [], pro: hasPro(u) ? u.pro : null, proUntil: u.proUntil || null, pins: u.pins || [], orig: !!(u.orig && u.photo), corig: !!(u.corig && u.cover), lim: limInfo(u), gender: u.gender || null, byear: u.byear || null, verified: u.verified ? u.verified.at : null, vreq: u.vreq || null, hideLs: !!u.hideLs, lsv: u.lsv || "", agr: u.agr || u.ts || 0, agrv: u.agrv || "", cover: okImg(u.cover), hat: hatOn(u), hatTk: u.hatTk || 0, gbox: u.gbox && !u.gbOpen ? 1 : 0, hats: (u.hats || []).filter((x) => HATS[x.id]).map((x, i) => ({ i, id: x.id, n: x.n || 0, at: x.at, from: x.from || null, fn: x.fn || null, anon: !!x.anon, msg: x.msg || "", hid: !!x.hid, pg: !!x.pg, m: x.m || 0, how: x.how || (x.from ? "gift" : (x.pg ? (u.gbOpen && u.gbOpen.id === x.id ? "gbox" : "pro") : "got")) })) });
 const pubUser = (u) => ({ id: u.id, name: u.name, uname: u.uname || null, role: u.role, about: u.about || "", photo: okImg(u.photo), links: u.links || [], lnames: u.lnames || [], pro: hasPro(u), pins: u.pins || [], verified: u.verified ? u.verified.at : null, privp: !!u.privp, cover: okImg(u.cover), hat: hatOn(u), hats: hatsPub(u) });
 // ШАПКИ (как подарки в Telegram): каталог, цена в $, у ограниченных — тираж. Покупка — обычной оплатой (админ подтверждает), себе или в подарок
 const HATS = { cat: { p: 1.5, n: "Кошачьи ушки" }, h67: { p: 1.9, n: "🫲🫱" }, santa: { p: 3, n: "Новогодняя шапка" }, elf: { p: 3, n: "Ковбойская шляпа" }, beard: { p: 4, n: "Борода Деда Мороза" }, kalpak: { p: 5, n: "Ак калпак" }, tophat: { p: 6, n: "Цилиндр" }, halo: { p: 7, n: "Нимб", lim: 1000 }, crown: { p: 10, n: "Корона", lim: 300 }, pro: { p: 0, n: "Шапка PRO", pro: true }, kucap: { p: 6.66, n: "Маска" }, wreath: { p: 4, n: "Венок" }, foil: { p: 1, n: "Шапочка из фольги" }, donkey: { p: 2, n: "Осёл" },
@@ -333,7 +333,7 @@ async function route(req) {
   const p = new URL(req.url).pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const m = req.method;
   let b = {};
-  if (m === "POST" || m === "PUT") { try { b = await req.json(); } catch {} }
+  if (m === "POST" || m === "PUT" || m === "DELETE") { try { b = (await req.json()) || {}; } catch {} }
   if (!b || typeof b !== "object" || Array.isArray(b)) b = {}; // тело "null" / массив / строка раньше давало ошибку сервера 500
   const U = st("users"), X = st("contacts"), UN = st("unames"), K = st("codes"), M = st("media"), S = st("startups"), J = st("joins"), C = st("chats"), I = st("chatidx"), F = st("follows"), BL = st("blocks"), AN = st("stats"), INV = st("invites"), RP = st("reports"), PAY = st("payments");
   // ГОЛОСА В ОПРОСАХ: каждый голос — отдельная запись K "pv:<опрос>:<uid>" (раньше голос писался внутрь сообщения целиком, и при одновременном голосовании двух людей один голос терялся). Старые голоса из msg.poll.votes учитываются.
@@ -661,6 +661,11 @@ async function route(req) {
   }
   // «Данные и память»: сколько я загрузил сегодня (лимит 150 МБ в сутки)
   if (p[0] === "me" && p[1] === "storage" && m === "GET") { const used = Number(await K.get("upd:" + me.id + ":" + new Date().toISOString().slice(0, 10))) || 0; return json({ today: used, limit: 150 * 1024 * 1024, unlimited: isPlat(me) }); }
+  if (p[0] === "me" && p[1] === "corig" && m === "GET") {
+    const data = me.corig ? await M.get("uc/" + me.id, { type: "arrayBuffer" }) : null;
+    if (!data) return err("notfound", 404);
+    return new Response(data, { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+  }
   if (p[0] === "me" && p[1] === "orig" && m === "GET") {
     const data = me.orig ? await M.get("uo/" + me.id, { type: "arrayBuffer" }) : null;
     if (!data) return err("notfound", 404);
@@ -909,7 +914,7 @@ async function route(req) {
       if (b.privp !== undefined) { const was = !!me.privp; me.privp = !!b.privp; if (was && !me.privp) for (const k of await keysOf(K, "frq:" + me.id + ":")) { const fid = k.split(":")[2]; await F.set("f:" + me.id + ":" + fid, "1"); await F.set("g:" + fid + ":" + me.id, "1"); await K.delete(k); } }
       if (b.photo !== undefined) { me.photo = okImg(b.photo, 150000); me.thumb = me.photo ? okImg(b.thumb, 12000) : null; }
       // фон профиля (как в TikTok): картинка до ~220 КБ, пусто — убрать
-      if (b.cover !== undefined) me.cover = okImg(b.cover, 220000) || null;
+      if (b.cover !== undefined) { me.cover = okImg(b.cover, 220000) || null; if (!me.cover) { await M.delete("uc/" + me.id); me.corig = false; } else if (b.corig) { const cb = Buffer.from(String(b.corig), "base64"); if (cb.length && cb.length <= 3 * 1024 * 1024 && (await upAllow(cb.length))) { await M.set("uc/" + me.id, cb); me.corig = true; } else me.corig = false; } }
       // оригинал фото профиля (для повторного редактирования): хранится отдельно, видит только владелец
       if (b.photo !== undefined && !me.photo) { await M.delete("uo/" + me.id); me.orig = false; }
       else if (me.photo && b.orig) { const ob = Buffer.from(String(b.orig), "base64"); if (ob.length && ob.length <= 3 * 1024 * 1024 && (await upAllow(ob.length))) { await M.set("uo/" + me.id, ob); me.orig = true; } }
@@ -930,7 +935,7 @@ async function route(req) {
       for (const { key } of await list(I, me.id + ":")) await I.delete(key);
       for (const { key } of await list(F, "g:" + me.id + ":")) { await F.delete(key); await F.delete("f:" + key.split(":")[2] + ":" + me.id); }
       for (const { key } of await list(F, "f:" + me.id + ":")) { await F.delete(key); await F.delete("g:" + key.split(":")[2] + ":" + me.id); }
-      await M.delete("uo/" + me.id);
+      await M.delete("uo/" + me.id); await M.delete("uc/" + me.id);
       await delPostsOf("p:u_" + me.id + ":"); await delPostsOf("y:" + me.id + ":"); for (const k of await keysOf(K, "yhide:" + me.id + ":")) await K.delete(k);
       if (me.ref) { await K.delete("ref:" + me.ref + ":" + me.id); const r2 = await U.get(me.ref, { type: "json" }); if (r2 && r2.refn > 0) { r2.refn--; await U.setJSON(r2.id, r2); } }
       if (me.refx) await K.delete("refx:" + me.refx + ":" + me.id);
@@ -1817,7 +1822,7 @@ async function route(req) {
       const stars = Math.round(Number(b.stars)), text = clip(b.text, 1000);
       if (!(stars >= 1 && stars <= 5)) return err("stars");
       { const k0 = await K.get("rvme:" + me.id); if (k0 && (await RV.get(k0))) return err("one", 409); }
-      if (await dayCap("rv", 1)) return err("cap", 429);
+      if (await dayCap("rv", 3)) return err("cap", 429);
       const r = { by: me.id, stars, text, where: b.where === "site" ? "site" : "app", lang: ["ru", "en", "ky"].includes(b.lang) ? b.lang : "ru", ts: Date.now() };
       const key = "v:" + String(r.ts).padStart(13, "0") + ":" + rid();
       await RV.setJSON(key, r); await K.set("rvme:" + me.id, key);
@@ -1845,7 +1850,7 @@ async function route(req) {
     if (p[1] === "all" && m === "GET") {
       const all = (await list(RV, "v:")).map((x) => ({ ...x.v, rk: x.key })).sort((a, c) => c.ts - a.ts);
       const n = all.length, avg = n ? +(all.reduce((s, x) => s + x.stars, 0) / n).toFixed(1) : 0;
-      const rows = all.filter((x) => x.text).slice(0, 50), ids = [...new Set(rows.map((x) => x.by))], us = new Map();
+      const rows = all.slice(0, 50), ids = [...new Set(rows.map((x) => x.by))], us = new Map();
       await Promise.all(ids.map(async (id) => { const u = await U.get(id, { type: "json" }); if (u) us.set(id, lite(u)); }));
       const lks = await keysOf(K, "rvl:"), lc = new Map(), lm = new Set();
       for (const k of lks) { const i = k.lastIndexOf(":"), rk = k.slice(4, i), uid = k.slice(i + 1); lc.set(rk, (lc.get(rk) || 0) + 1); if (uid === me.id) lm.add(rk); }
