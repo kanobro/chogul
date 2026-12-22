@@ -34,6 +34,9 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const u = (e.notification.data && e.notification.data.u) || "/";
+  // приложение открывается — остальные уведомления Kurulush в шторке тоже убираем, история есть внутри приложения
+  const clear = self.registration.getNotifications().then((ns) => ns.forEach((n) => n.close())).catch(() => {});
+  e.waitUntil(clear);
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ws) => {
     for (const w of ws) if ("focus" in w) { w.postMessage({ kgo: u }); return w.focus(); }
     return self.clients.openWindow(u);
