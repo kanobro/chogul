@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Chogul",
+  "short_name": "Chogul",
+  "description": "Chogul — собери команду вокруг бизнес-идеи",
+  "lang": "ru",
+  "start_url": "/?src=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14121F",
+  "theme_color": "#14121F",
+  "icons": [
+    {
+      "src": "/logo/night-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo/night-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo/night-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
