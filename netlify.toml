@@ -17,3 +17,9 @@
   for = "/manifest.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json; charset=utf-8"
+
+# Прежнее имя файла переводов: им ещё пользуется копия приложения, сохранённая в телефонах
+[[redirects]]
+  from = "/kurulush-ui.js"
+  to = "/chogul-ui.js"
+  status = 200
