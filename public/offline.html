@@ -32,7 +32,7 @@ button:disabled{opacity:.6}
 <script>
 (function(){
   var L="ru",th="",$=function(i){return document.getElementById(i)};
-  try{L=localStorage.getItem("kurulush_lang")||"ru";th=(JSON.parse(localStorage.getItem("kurulush_ui")||"{}")||{}).theme||""}catch(e){}
+  try{L=(localStorage.getItem("chogul_lang")||localStorage.getItem("kurulush_lang"))||"ru";th=(JSON.parse(localStorage.getItem("chogul_ui")||localStorage.getItem("kurulush_ui")||"{}")||{}).theme||""}catch(e){}
   var T={ru:["Нет интернета","Проверьте Wi-Fi или мобильную связь. Приложение откроется само, как только интернет появится.","Повторить","Проверяем…","Связи пока нет"],
     en:["No internet","Check your Wi-Fi or mobile data. The app will open by itself once you're back online.","Try again","Checking…","Still offline"],
     ky:["Интернет жок","Wi-Fi же мобилдик байланышты текшериңиз. Интернет пайда болгондо колдонмо өзү ачылат.","Кайра аракет кылуу","Текшерилүүдө…","Байланыш азырынча жок"]};

@@ -33,7 +33,7 @@ async function shell(e, key, nav) {
 self.addEventListener("fetch", (e) => {
   if (e.request.method === "GET" && (e.request.url.startsWith("https://fonts.gstatic.com/s/e/notoemoji/") || e.request.url.startsWith("https://fonts.gstatic.com/s/montserrat/"))) { e.respondWith(emo(e.request.url).catch(() => fetch(e.request))); return; }
   const U = new URL(e.request.url), nav = e.request.mode === "navigate";
-  if (e.request.method === "GET" && U.origin === self.location.origin && (nav ? U.pathname === "/" || U.pathname === "/index.html" : U.pathname === "/kurulush-ui.js" && e.request.destination === "script")) { e.respondWith(shell(e, nav ? "/" : U.pathname, nav)); return; }
+  if (e.request.method === "GET" && U.origin === self.location.origin && (nav ? U.pathname === "/" || U.pathname === "/index.html" : U.pathname === "/chogul-ui.js" && e.request.destination === "script")) { e.respondWith(shell(e, nav ? "/" : U.pathname, nav)); return; }
   if (!nav) return;
   e.respondWith(fetch(e.request).catch(() => caches.match("/offline.html")));
 });
@@ -57,7 +57,7 @@ self.addEventListener("push", (e) => {
     if (live && !APPLE) { live.postMessage({ kpush: 1 }); return; }
     if (!live) await badge();
     await self.registration.showNotification(d.t || "Chogul", {
-      body: d.b || "", icon: "/icon-192.png", badge: "/icon-192.png",
+      body: d.b || "", icon: "/icon-192.png", badge: "/badge-96.png",
       tag: d.u || "ku", renotify: true, data: { u: d.u || "/" },
     });
   })());
