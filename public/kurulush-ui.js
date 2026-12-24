@@ -2332,6 +2332,8 @@
 "Создатель может скрыть фото, видео и посты о стартапе от всех, кроме команды": ["The creator can hide photos, videos and posts about a startup from everyone except the team", "Түзүүчү стартаптын сүрөттөрүн, видеолорун жана постторун командадан башкалардын баарынан жашыра алат"],
 "Отзыв о человеке может оставить только тот, кто был с ним в одной команде. За ложный отзыв можно получить ограничение": ["Only someone who was on the same team can review a person. A false review can lead to restrictions", "Адам тууралуу пикирди аны менен бир командада болгон киши гана калтыра алат. Жалган пикир үчүн чектөө коюлушу мүмкүн"],
 "Настройки → «Пригласить друзей»: отправьте ссылку или покажите QR-код.": ["Settings → \"Invite friends\": send the link or show the QR code.", "Жөндөөлөр → «Досторду чакыруу»: шилтемени жөнөтүңүз же QR-кодду көрсөтүңүз."],
+"Нажмите компас внизу справа — Chogul откроется в Safari": ["Tap the compass at the bottom right — Chogul will open in Safari", "Төмөнкү оң жактагы компасты басыңыз — Chogul Safari'де ачылат"],
+"Удалите старый значок Kurulush и войдите в Chogul с нового": ["Delete the old Kurulush icon and sign in to Chogul from the new one", "Эски Kurulush белгисин өчүрүп, Chogul'га жаңысынан кириңиз"],
 "Ответ отправлен": ["Reply sent", "Жооп жөнөтүлдү"],
     "Команда Chogul ответила на ваш отзыв: «{}»": ["The Chogul team replied to your review: “{1}”", "Chogul командасы пикириңизге жооп берди: «{1}»"],
     "«{}» оставил(а) отзыв «{}»: «{}»": ["“{1}” left a review {2}: “{3}”", "«{1}» {2} пикир калтырды: «{3}»"],    "Все люди ›": ["All people ›", "Бардык адамдар ›"],
