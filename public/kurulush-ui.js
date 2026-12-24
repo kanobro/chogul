@@ -2334,6 +2334,8 @@
 "Настройки → «Пригласить друзей»: отправьте ссылку или покажите QR-код.": ["Settings → \"Invite friends\": send the link or show the QR code.", "Жөндөөлөр → «Досторду чакыруу»: шилтемени жөнөтүңүз же QR-кодду көрсөтүңүз."],
 "Нажмите компас внизу справа — Chogul откроется в Safari": ["Tap the compass at the bottom right — Chogul will open in Safari", "Төмөнкү оң жактагы компасты басыңыз — Chogul Safari'де ачылат"],
 "Удалите старый значок Kurulush и войдите в Chogul с нового": ["Delete the old Kurulush icon and sign in to Chogul from the new one", "Эски Kurulush белгисин өчүрүп, Chogul'га жаңысынан кириңиз"],
+"В ленте пока нет стартапов": ["No startups in the feed yet", "Тасмада азырынча стартаптар жок"],
+"Расскажите о своей идее — её увидят все": ["Share your idea — everyone will see it", "Идеяңыз жөнүндө айтып бериңиз — аны баары көрөт"],
 "Ответ отправлен": ["Reply sent", "Жооп жөнөтүлдү"],
     "Команда Chogul ответила на ваш отзыв: «{}»": ["The Chogul team replied to your review: “{1}”", "Chogul командасы пикириңизге жооп берди: «{1}»"],
     "«{}» оставил(а) отзыв «{}»: «{}»": ["“{1}” left a review {2}: “{3}”", "«{1}» {2} пикир калтырды: «{3}»"],    "Все люди ›": ["All people ›", "Бардык адамдар ›"],
