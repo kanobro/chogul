@@ -47,11 +47,11 @@ self.addEventListener("fetch", (e) => {
 });
 const APPLE = /iPhone|iPad|Macintosh/.test(self.navigator.userAgent || "");
 /* число на значке приложения: сколько было при закрытии + новые уведомления */
-async function badge() {
+async function badge(add = 1) {
   try {
-    const c = await caches.open("ku-badge"), r = await c.match("/__badge"), n = (r ? Number(await r.text()) || 0 : 0) + 1;
+    const c = await caches.open("ku-badge"), r = await c.match("/__badge"), n = Math.max(0, (r ? Number(await r.text()) || 0 : 0) + add);
     await c.put("/__badge", new Response(String(n)));
-    if (self.navigator.setAppBadge) await self.navigator.setAppBadge(n);
+    if (self.navigator.setAppBadge) await (n ? self.navigator.setAppBadge(n) : self.navigator.clearAppBadge());
   } catch {}
 }
 /* приложение правда на экране? Спрашиваем его самого: у заблокированного телефона окно ещё числится открытым,
@@ -100,6 +100,7 @@ self.addEventListener("notificationclick", (e) => {
         if (i) await new Promise((f) => setTimeout(f, 1500 * i));
         try { const r = await fetch("/api/pushact", { method: "POST", headers: { "content-type": "application/json" }, body: body(i) }); ok = r.ok; if (!ok && r.status < 500) break; } catch {}
       }
+      if (ok) await badge(-(D.n || 1)); // «Прочитано» и «Ответить» убирают эти сообщения и из числа на значке
       if (!ok && e.action === "reply") await self.registration.showNotification(D.t || "Chogul", { body: D.a[2] + "\n" + txt, icon: "/icon-192.png", badge: "/badge-96.png", tag: u, data: { u } });
     })());
     return;
