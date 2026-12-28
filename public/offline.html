@@ -32,12 +32,12 @@ button:disabled{opacity:.6}
 <script>
 (function(){
   var L="ru",th="",$=function(i){return document.getElementById(i)};
-  try{L=(localStorage.getItem("chogul_lang")||localStorage.getItem("kurulush_lang"))||"ru";th=(JSON.parse(localStorage.getItem("chogul_ui")||localStorage.getItem("kurulush_ui")||"{}")||{}).theme||""}catch(e){}
+  try{L=(localStorage.getItem("chogul_lang")||localStorage.getItem("kurulush_lang"))||"";if(!L){var nl=(navigator.languages||[navigator.language||"ru"]).join(",").toLowerCase();L=/(^|,)ky/.test(nl)?"ky":/(^|,)ru/.test(nl)?"ru":/(^|,)en/.test(nl)?"en":"ru"}th=(JSON.parse(localStorage.getItem("chogul_ui")||localStorage.getItem("kurulush_ui")||"{}")||{}).theme||""}catch(e){}
   var T={ru:["Нет интернета","Проверьте Wi-Fi или мобильную связь. Приложение откроется само, как только интернет появится.","Повторить","Проверяем…","Связи пока нет"],
     en:["No internet","Check your Wi-Fi or mobile data. The app will open by itself once you're back online.","Try again","Checking…","Still offline"],
     ky:["Интернет жок","Wi-Fi же мобилдик байланышты текшериңиз. Интернет пайда болгондо колдонмо өзү ачылат.","Кайра аракет кылуу","Текшерилүүдө…","Байланыш азырынча жок"]};
   T=T[L]||T.ru;document.documentElement.lang=L;document.title=T[0];$("h").textContent=T[0];$("p").textContent=T[1];$("b").textContent=T[2];
-  /* как в самом приложении: тёмная — только если её выбрали в Настройках */document.documentElement.classList.toggle("dk",th==="dark");
+  /* как в самом приложении: выбранная тема, а если не выбрана — как на устройстве */document.documentElement.classList.toggle("dk",th==="dark"||(th!=="light"&&!!window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches));
   /* проверяем связь маленьким запросом: перезагружаем страницу, только когда сайт действительно отвечает */
   var busy=false,check=function(byHand){if(busy)return;busy=true;var b=$("b");if(byHand){b.disabled=true;b.textContent=T[3]}
     var t0=Date.now(),c=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(c)c.abort()},6000);
