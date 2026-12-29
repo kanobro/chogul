@@ -116,7 +116,92 @@ const NMSYS = (v) => {
 const UN_RESERVED = /^(all|everyone|everybody|here|channel|group|vse|baary|bardygy|admins?|administrator|moderators?|mod|support|help|helpdesk|kurulush\w*|chogul\w*|official|soporte|suporte|destek|yordam|kolday|koldoo|administrador|administrateur|amministratore|moderador|moderatore|assistenza|kundendienst|team|staff|system|root|null|undefined|me|bot)$/;
 // почему юзернейм нельзя взять: "" — свободен, bad — неверный вид, reserved — служебное слово, taken — занят, held — закреплён за прежним владельцем (14 дней)
 const st0 = (n) => (globalThis.__store ? globalThis.__store(n) : getStore({ name: n, consistency: "strong" }));
-const st = (n) => (n === "users" ? usersSafe(st0(n)) : st0(n));
+const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); return n === "users" ? usersSafe(s) : s; };
+/* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
+   Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
+   d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
+const UPDV = "3.3"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
+const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
+const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
+const bkDay = (t) => new Date(t + 6 * 3600000).toISOString().slice(0, 10);
+// всё, что удаляют через приложение, запоминаем отпечатком (без имён и адресов): при восстановлении оно само не вернётся
+const TMB = [];
+const tombOn = (s, n) => { if (s._tmb) return s; const d = s.delete.bind(s); s._tmb = 1; s.delete = (k) => { if (bkRow(n, String(k))) TMB.push(sha("tomb|" + n + "|" + k).slice(0, 24)); return d(k); }; return s; };
+const tombSave = async () => { if (!TMB.length) return; const L = TMB.splice(0); await st0("backup").set("t/" + String(Date.now()).padStart(13, "0") + ":" + crypto.randomUUID().slice(0, 8), JSON.stringify(L)); };
+const gz = (s) => new Response(new Blob([s]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+const ungz = (b) => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+// один шаг копии: работает не дольше ms, продолжает с места остановки при следующем запуске (раз в 5 минут)
+async function bkRun(ms = 20000, force) {
+  const B = st0("backup"), t0 = Date.now(), day = bkDay(t0), old = await B.get("job", { type: "json" });
+  if (!force && old && old.day === day && old.done) return old;
+  if (!force && old && old.day !== day && new Date(t0 + 6 * 3600000).getUTCHours() < 3) return old;
+  const id = crypto.randomUUID().slice(0, 8);
+  let j = await patchJ(B, "job", (x) => { if (x.lock && t0 - x.lock < 90000) return undefined; const same = x.day === day && !(force && x.done); return { ...(same ? x : { day, si: 0, after: "", part: 0, cnt: {}, bytes: 0, from: t0 }), lock: t0, by: id }; }, {}, true);
+  if (!j) return old;
+  if (!j.si && !j.after && !j.part) for (const k of await keysOf(B, "d/" + day + "/")) await B.delete(k); // повторная копия за тот же день начинается с чистого места
+  const save = async (x) => { const v = await patchJ(B, "job", (y) => (y.by === id ? { ...y, ...x } : undefined), undefined, true); if (!v) throw new Error("bk lost"); j = v; };
+  while (j.si < BKS.length) {
+    const n = BKS[j.si], s = st0(n), ks = (await keysOf(s, "")).filter((k) => bkRow(n, k) && k > j.after);
+    let i = 0;
+    while (i < ks.length) {
+      if (Date.now() - t0 > ms) { await save({ lock: 0 }); return j; }
+      const rows = []; let size = 0;
+      while (i < ks.length && size < 1500000 && rows.length < 1000) {
+        const L = await Promise.all(ks.slice(i, i + 25).map(async (k) => [k, await s.get(k)])); i += 25;
+        for (const r of L) if (typeof r[1] === "string") { rows.push(r); size += r[1].length; }
+      }
+      const buf = await gz(JSON.stringify(rows));
+      if (rows.length) await B.set("d/" + day + "/" + n + "/" + String(j.part).padStart(5, "0"), buf);
+      await save({ after: ks[Math.min(i, ks.length) - 1], part: j.part + (rows.length ? 1 : 0), cnt: { ...j.cnt, [n]: (j.cnt[n] || 0) + rows.length }, bytes: j.bytes + (rows.length ? buf.byteLength : 0), lock: Date.now() });
+    }
+    await save({ si: j.si + 1, after: "", lock: Date.now() });
+  }
+  const have = (await keysOf(B, "d/" + day + "/")).length, idx = (await keysOf(B, "i/")).filter((k) => k !== "i/" + day), pv = idx.length ? await B.get(idx[idx.length - 1], { type: "json" }) : null;
+  // данных вдруг стало намного меньше, чем вчера, — это похоже на беду: старые копии не трогаем и пишем администратору
+  const drop = pv ? ["users", "startups", "chats", "posts"].filter((n) => (pv.cnt[n] || 0) >= 10 && (j.cnt[n] || 0) < pv.cnt[n] * 0.7) : [];
+  await B.set("i/" + day, JSON.stringify({ day, at: Date.now(), ok: have === j.part, cnt: j.cnt, parts: j.part, bytes: j.bytes, ...(drop.length ? { drop } : {}) }));
+  await save({ done: Date.now(), lock: 0 });
+  if (drop.length) for (const c of String(process.env.ADMIN_CONTACTS || "").split(",").map((x) => x.trim()).filter(isMail)) try { await mail(c, "В Chogul сегодня намного меньше данных, чем в прошлой копии: " + drop.map((n) => ({ users: "аккаунты", startups: "стартапы", chats: "сообщения", posts: "публикации" })[n] + " " + (pv.cnt[n] || 0) + " → " + (j.cnt[n] || 0)).join(", ") + ".\n\nПрежние копии сохранены. Откройте Профиль → ⋯ → Настройки → Статистика → «Резервные копии».", "Chogul: пропали данные?"); } catch {}
+  if (!drop.length && have === j.part && !(pv && pv.drop)) {
+    const lim = bkDay(Date.now() - (BKN - 1) * DAY);
+    for (const k of idx) if (k.slice(2) < lim) await B.delete(k);
+    for (const k of await keysOf(B, "d/")) if (k.split("/")[1] < lim) await B.delete(k);
+    for (const k of await keysOf(B, "t/")) if (Number(k.slice(2, 15)) < Date.now() - (BKN + 1) * DAY) await B.delete(k);
+    for (const k of await keysOf(B, "w/")) if (Number(await B.get(k)) < Date.now() - (BKN + 1) * DAY) await B.delete(k);
+  }
+  return j;
+}
+/* ВЕРНУТЬ ПРОПАВШЕЕ: берём из копии только записи, которых сейчас нет; то, что есть, не трогаем. dry — только посчитать.
+   Удалённое самими людьми не возвращаем (del — вернуть и его), стёртые аккаунты — никогда. По частям: i — с какой части, ответ next: −1 — всё */
+async function bkBack(day, i, dry, del) {
+  const B = st0("backup"), t0 = Date.now(), parts = await keysOf(B, "d/" + day + "/"), cnt = {}, names = []; let gone = 0;
+  const from = Date.parse(day + "T00:00:00+06:00"), dead = new Set(), wiped = (await keysOf(B, "w/")).map((k) => k.slice(2)), now = {};
+  for (const k of await keysOf(B, "t/")) if (Number(k.slice(2, 15)) >= from) for (const x of (await B.get(k, { type: "json" })) || []) dead.add(x);
+  for (; i < parts.length; i++) {
+    if (Date.now() - t0 > 7000) break;
+    const n = parts[i].split("/")[2], s = st0(n), has = now[n] || (now[n] = new Set(await keysOf(s, ""))), rows = JSON.parse(await ungz(await B.get(parts[i], { type: "arrayBuffer" }))), add = [];
+    for (const [k, v] of rows) {
+      if (has.has(k)) continue;
+      if (wiped.some((w) => k.includes(w) || ["id", "own", "from", "a", "u"].some((q) => v.includes('"' + q + '":"' + w + '"')) || v === w)) continue;
+      if (n === "chats") { const e = /"exp":(\d{13})/.exec(v); if (e && Number(e[1]) < Date.now()) continue; }
+      if (dead.has(sha("tomb|" + n + "|" + k).slice(0, 24))) { gone++; if (!del || n === "codes" || n === "contacts" || n === "unames") continue; }
+      add.push([k, v]); cnt[n] = (cnt[n] || 0) + 1;
+      if ((n === "users" || n === "startups") && names.length < 20) { try { const o = JSON.parse(v); names.push([n[0], String(o.name || o.title || "").slice(0, 60)]); } catch {} }
+    }
+    if (!dry) for (let q = 0; q < add.length; q += 25) await Promise.all(add.slice(q, q + 25).map(([k, v]) => s.set(k, v, { onlyIfNew: true })));
+  }
+  return { next: i < parts.length ? i : -1, total: parts.length, cnt, gone, names };
+}
+/* ОШИБКИ У ЛЮДЕЙ: место в коде, экран и вид устройства. Без имени, почты и текста: всё похожее на личное вырезаем и в приложении, и здесь */
+const oopsClean = (x, n) => String(x || "").slice(0, 4000).replace(/(?:https?|blob|capacitor):\/\/[^\s)]*?((?::\d+){1,2})(?=[\s)]|$)/g, "$1").replace(/(?:https?|blob|data):[^\s)]+/g, "…").replace(/[^\s@]+@[^\s@]+/g, "…").replace(/[«"'`“][^«»"'`“”\n]{25,}[»"'`”]/g, "…").replace(/[\p{Script=Cyrillic}][\p{Script=Cyrillic}\s,.!?-]*/gu, "…").replace(/\b(?:[0-9a-f]{10,}|\d{6,})\b/gi, "#").slice(0, n);
+const oopsAdd = async (o) => {
+  const m = oopsClean(o.m, 200).trim(); if (!m || /^(Script error|ResizeObserver loop|…$)/.test(m)) return;
+  const E = st0("oops"), s = oopsClean(o.s, 900), v = String(o.v || "").replace(/[^\d.]/g, "").slice(0, 8), d = ["iPhone", "Android", "pc", "srv"].includes(o.d) ? o.d : "pc", p = String(o.p || "").replace(/[^a-z0-9/_-]/gi, "").slice(0, 40);
+  const k = "e:" + sha(m + "|" + (s.split("\n").find((x) => /:\d+/.test(x)) || "").trim() + "|" + v).slice(0, 24), now = Date.now();
+  if (!(await E.get(k))) { const ks = await keysOf(E, "e:"); if (ks.length >= 200) return; }
+  await patchJ(E, k, (x) => ({ ...x, m, s: x.s || s, v, n: (x.n || 0) + 1, at: now, d: { ...x.d, [d]: ((x.d || {})[d] || 0) + 1 }, p: [...new Set([...(x.p || []), p])].filter(Boolean).slice(-5) }), { ts: now });
+};
 // ПРОФИЛЬ НЕ ТЕРЯЕТ ПОЛЯ: запись профиля целиком стирала то, что в эту же секунду сохранил другой запрос (например, фон, пока надевали шапку).
 // Перед записью берём свежую карточку и переносим в неё только те поля, которые поменял этот запрос
 const USNAP = new WeakMap();
@@ -482,13 +567,33 @@ const ML = {
 };
 // на каком языке написан отзыв: ң/ө/ү — кыргызский, латиница — английский, иначе русский (или кыргызский без этих букв, если приложение на кыргызском)
 const textLang = (s, ui) => { const x = String(s || ""); if (/[әіқғұһ]|(^|[^а-яё])рахмет(?![а-яё])/i.test(x)) return "ru"; /* казахский — не кыргызский: оформление письма на русском, а сам ответ ИИ пишет на языке отзыва */ if (/[ңөү]/i.test(x)) return "ky"; /* частые кыргызские слова без особых букв */ if (/(^|[^а-яё])(жана|менен|эмес|абдан|жакшы|рахмат|керек|болот|болсо|сонун|аябай|жок|экен|бул|силер|кылыныз|кылгыла|иштебейт|тиркеме|колдонмо)(?![а-яё])/i.test(x)) return "ky"; const la = (x.match(/[a-z]/gi) || []).length, cy = (x.match(/[а-яё]/gi) || []).length; if (!la && !cy) return ui || "ru"; return la > cy ? "en" : ui === "ky" ? "ky" : "ru"; };
+// ПИСЬМА: красивый вид делается из того же текста (все письма сразу). Код — крупно и одной строкой: так его находит и предлагает скопировать сама почта
+const mailHtml = (text, subject) => {
+  const e = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), F = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;";
+  let btn = "", small = "", s = String(text || "").replace(/\r/g, "").trim();
+  s = s.replace(/(?:^|\n+)([^\n:]{3,40}): https:\/\/chogul\.netlify\.app\/?(?=\n|$)/, (_, l) => { btn = { "Откройте Chogul": "Открыть Chogul", "Chogul'ду ачыңыз": "Chogul'ду ачуу" }[l] || l; return "\n\n\u0001"; });
+  if (s.includes("\u0001")) { const q = s.split("\u0001"); s = q[0].trim(); small = q.slice(1).join("").trim(); }
+  let title = String(subject || "Chogul").replace(/^Chogul:\s*/, "").trim(), code = "";
+  s = s.replace(/^([^\n]{0,80}?):\s*(\d{6})(?=\n|$)/, (_, l, c) => { code = c; title = l; return ""; }).trim();
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+  const P = s.split(/\n{2,}/).filter(Boolean), same = (x) => x.replace(/[\s:.!…]+$/, "").toLowerCase();
+  if (P.length > 1 && P[0].length < 90 && same(P[0]) === same(title)) P.shift();
+  const body = P.map((p) => {
+    const L = p.split("\n"), kv = L.map((x) => /^([^:•]{2,32}): (.{1,120})$/.exec(x));
+    if (L.length > 1 && kv.every(Boolean)) return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#F4F3FB;border-radius:14px">' + kv.map((m, i) => '<tr><td style="' + F + "font-size:14px;line-height:20px;color:#6B6B72;padding:" + (i ? 4 : 14) + "px 8px " + (i === kv.length - 1 ? 14 : 4) + 'px 16px;vertical-align:top">' + e(m[1]) + '</td><td style="' + F + "font-size:14px;line-height:20px;color:#1C1C1E;font-weight:600;padding:" + (i ? 4 : 14) + "px 16px " + (i === kv.length - 1 ? 14 : 4) + 'px 8px;text-align:right;vertical-align:top">' + e(m[2]) + "</td></tr>").join("") + "</table>";
+    return '<p style="' + F + 'margin:0 0 16px;font-size:16px;line-height:24px;color:#1C1C1E">' + L.map(e).join("<br>") + "</p>";
+  }).join("");
+  const cb = code ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="center" style="background:#F4F3FB;border-radius:18px;padding:26px 12px;font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:40px;line-height:46px;font-weight:700;letter-spacing:8px;color:#5046E5">' + code + "</td></tr></table>" : "";
+  const bt = btn && !code ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 6px"><tr><td style="background:#5046E5;border-radius:16px"><a href="https://chogul.netlify.app" style="' + F + 'display:inline-block;padding:14px 28px;font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">' + e(btn) + "</a></td></tr></table>" : "";
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' + e(subject || "Chogul") + '</title></head><body style="margin:0;padding:0;background:#F4F3FB"><div style="display:none;max-height:0;overflow:hidden">' + e((code ? code + " · " : "") + s.replace(/\s+/g, " ").slice(0, 110)) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F3FB"><tr><td align="center" style="padding:28px 12px 32px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px"><tr><td style="padding:0 8px 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td><img src="https://chogul.netlify.app/apple-touch-icon.png" width="44" height="44" alt="" style="display:block;border-radius:12px"></td><td style="' + F + 'padding-left:12px;font-size:22px;line-height:28px;font-weight:700;color:#1C1C1E">Chogul</td></tr></table></td></tr><tr><td style="background:#ffffff;border-radius:24px;padding:28px 24px 22px"><h1 style="' + F + 'margin:0 0 16px;font-size:24px;line-height:30px;font-weight:700;color:#1C1C1E">' + e(title) + "</h1>" + cb + body + bt + '</td></tr><tr><td style="' + F + 'padding:18px 12px 0;font-size:12.5px;line-height:18px;color:#6B6B72;text-align:center">' + (small ? e(small).replace(/\n/g, "<br>") + "<br><br>" : "") + 'Chogul · <a href="https://chogul.netlify.app" style="color:#5046E5;text-decoration:none">chogul.netlify.app</a></td></tr></table></td></tr></table></body></html>';
+};
 async function mail(to, text, subject) {
   if (globalThis.__mail) return globalThis.__mail(to, text, subject);
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error("mail_unavailable");
   const nm = (await import("nodemailer")).default;
   const port = process.env.SMTP_PORT || "465";
   const t = nm.createTransport({ host: process.env.SMTP_HOST || "smtp.gmail.com", port: +port, secure: port === "465", auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } });
-  await t.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject: subject || "Код подтверждения Chogul", text });
+  await t.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject: subject || "Код подтверждения Chogul", text, html: mailHtml(text, subject) });
 }
 async function googleVerify(cred) {
   if (globalThis.__google) return globalThis.__google(cred);
@@ -569,7 +674,7 @@ let CTX = null; let SCHT = 0; // когда этот сервер последн
 export default async (req, context) => {
   CTX = context || null;
   let un = null;
-  try { un = await oneAtTime(req); const ag = await againOf(req); if (ag && ag.was) return json(JSON.parse(ag.was)); const r = await route(req); if (ag && r.status === 200) await ag.keep(r); return r; } catch (e) { return err("server", 500); } finally { if (un) try { await un(); } catch {} }
+  try { un = await oneAtTime(req); const ag = await againOf(req); if (ag && ag.was) return json(JSON.parse(ag.was)); const r = await route(req); if (ag && r.status === 200) await ag.keep(r); return r; } catch (e) { try { await oopsAdd({ m: "server: " + (e && e.message), s: e && e.stack, d: "srv", v: UPDV, p: new URL(req.url).pathname.split("/").slice(2).map((x) => (/^[a-z]{2,12}$/.test(x) ? x : "-")).join("/") }); } catch {} return err("server", 500); } finally { if (un) try { await un(); } catch {} try { await tombSave(); } catch {} }
 };
 
 // АТОМАРНАЯ ЗАПИСЬ «только если ключа ещё нет» (Netlify Blobs onlyIfNew): из одновременных запросов успевает ровно один. false — ключ уже занят
@@ -806,6 +911,10 @@ async function route(req, sh) {
     if (await ipLimit("stp", 600, 3600000)) return json({ ok: true });
     await fnAdd(b.s); return json({ ok: true });
   }
+  if (p[0] === "oops" && !p[1] && m === "POST") { // сообщение об ошибке в приложении: вход не нужен, кто прислал — не сохраняем
+    if (await ipLimit("oops", 40, 3600000)) return json({ ok: true });
+    await oopsAdd({ m: b.m, s: b.s, p: b.p, v: b.v, d: b.d === "srv" ? "pc" : b.d }); return json({ ok: true });
+  }
   if (p[0] === "auth" && p[1] === "check" && m === "POST") {
     if (await ipLimit("chk", 300, 15 * 60000)) return err("wait", 429);
     const c = clip(b.contact, 80);
@@ -958,7 +1067,7 @@ async function route(req, sh) {
   // Запускает: фоновая функция sched.mjs (раз в 5 минут) и /sync любого человека (не чаще раза в минуту на сервер).
   /* ПИСЬМО ВСЕМ ОБ ОБНОВЛЕНИИ: админ нажимает кнопку один раз на версию (K "updm:<версия>"), получатели встают в очередь K "mq:<uid>",
      письма уходят понемногу при каждом запуске schRun (не больше 300 в сутки: у Gmail лимит, нужен запас на коды входа). */
-  const UPDV = "3.2", MQDAY = 300;
+  const MQDAY = 300;
   const gb100 = async (all) => { let L = await K.get("gb100", { type: "json" }); if (!L) L = (all || (await list(U, "")).map((x) => x.v)).filter((u) => u && u.id).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(0, 100).map((u) => u.id); return L; };
   const giftLeft = (u, L) => !u.gbOpen && (!!u.gbox || (!u.gbChk && L.includes(u.id)));
   const updMail = async (u, L) => { const l = (await K.get("lang:" + u.id)) || "ru", [sj, tx] = ML.upd(l, u.name || "", giftLeft(u, L)); await mail(u.contact, tx + "\n\n" + ML.foot(l) + "\n\n" + ML.noupd(l), sj); };
@@ -1053,6 +1162,7 @@ async function route(req, sh) {
     try { await evRun(); } catch {}
     try { await mqRun(); } catch {}
     try { await sweepX(); } catch {}
+    await bg(async () => { try { await bkRun(); } catch (e) { await oopsAdd({ m: "backup: " + (e && e.message), s: e && e.stack, d: "srv", v: UPDV }); } });
     for (const k of await keysOf(K, "delq:")) {
       if (Number(await K.get(k)) > now) continue;
       const u = await U.get(k.split(":")[1], { type: "json" });
@@ -1689,6 +1799,7 @@ async function route(req, sh) {
     if (m === "DELETE") {
       if (!process.env.SESSION_SECRET || !safeEq(sha(req.headers.get("x-sch") || ""), sha(process.env.SESSION_SECRET))) return err("use_delreq", 403);
       await K.delete("delq:" + me.id);
+      await st0("backup").set("w/" + me.id, String(Date.now())); // стёртый аккаунт из копии не возвращаем
       const byeL = (await K.get("lang:" + me.id)) || "ru"; // язык письма: ниже он стирается вместе с остальным
       for (const { v } of await list(S, "")) if (v.own === me.id && !(await toHeir(v))) await delStartup(v.id);
       for (const { key } of await list(J, "u:" + me.id + ":")) { const sid = key.split(":")[2]; await leave(sid, me.id); }
@@ -2225,6 +2336,24 @@ async function route(req, sh) {
     const RV = st("reviews");
     const [pays, reps, revs] = await Promise.all([list(PAY, ""), list(RP, "r:"), list(RV, "v:")]);
     return json({ pay: pays.filter((x) => x.v && (x.v.st === "pending" || x.v.st === "requested")).length, rep: reps.filter((x) => x.v && !x.v.st).length, rev: revs.filter((x) => x.v && !x.v.reply).length });
+  }
+  if (p[0] === "admin" && p[1] === "care") { // резервные копии и ошибки
+    if (!isPlat(me)) return err("forbidden", 403);
+    const B = st0("backup"), E = st0("oops");
+    if (m === "GET") {
+      for (const x of await list(E, "e:")) if (x.v.at < Date.now() - 30 * DAY) await E.delete(x.key);
+      const [L, job, es] = await Promise.all([list(B, "i/"), B.get("job", { type: "json" }), list(E, "e:")]);
+      return json({ copies: L.map((x) => x.v).sort((x, y) => (x.day < y.day ? 1 : -1)), job: job && !job.done ? { day: job.day, si: job.si, all: BKS.length } : null, errs: es.map((x) => ({ k: x.key, ...x.v })).sort((x, y) => y.at - x.at).slice(0, 100) });
+    }
+    if (m === "DELETE") { const k = String(b.k || ""); if (!/^e:[0-9a-f]{8,24}$/.test(k)) return err("k"); await E.delete(k); return json({ ok: true }); }
+    if (m === "POST" && b.op === "now") { if (await dayCap("bknow", 5)) return err("limit", 429); await bkRun(20000, true); return json({ ok: true }); }
+    if (m === "POST" && (b.op === "look" || b.op === "back")) {
+      const day = String(b.day || ""); if (!/^\d{4}-\d\d-\d\d$/.test(day) || !(await B.get("i/" + day))) return err("notfound", 404);
+      const i = Math.max(0, Math.floor(Number(b.i) || 0));
+      if (b.op === "back" && !i) await B.set("r/" + String(Date.now()).padStart(13, "0"), JSON.stringify({ day, by: me.id, del: !!b.del }));
+      return json(await bkBack(day, i, b.op === "look", !!b.del));
+    }
+    return err("notfound", 404);
   }
   if (p[0] === "admin" && p[1] === "stats" && m === "GET") {
     if (!isPlat(me)) return err("forbidden", 403);
@@ -2831,6 +2960,7 @@ async function route(req, sh) {
     const [ownR, allR] = await Promise.all([getMany(NT, ok1.slice(-60)), getMany(NT, ak1.slice(-60))]);
     const own = ownR.map((x) => ({ ...x.v, id: x.key })), all = allR.map((x) => ({ ...x.v, id: x.key }));
     const items = [...own, ...all].filter((x) => x.k !== "gbox" /* подарок и так виден в Ленте и профиле */).sort((a, b) => b.ts - a.ts).slice(0, 60);
+    for (const x of all) if (x.cd > Date.now() && !items.some((y) => y.id === x.id)) items.push(x); // карточка в Ленте видна и тем, у кого много уведомлений
     return json({ items, seen: Number(await K.get("nseen:" + me.id)) || 0 });
   }
   if (p[0] === "notifs" && p[1] === "seen" && m === "POST") { await K.set("nseen:" + me.id, String(Date.now())); return json({ ok: true }); }
@@ -2873,11 +3003,21 @@ async function route(req, sh) {
       return json({ ok: true, n: ok.length });
     }
   }
+  // убрать своё объявление: оно исчезает из уведомлений и из Ленты у всех
+  if (p[0] === "announce" && m === "DELETE") {
+    if (!isPlat(me)) return err("forbidden", 403);
+    const id = String(b.id || ""), x = /^all:\d{13}:[A-Za-z0-9_-]+$/.test(id) && (await NT.get(id, { type: "json" }));
+    if (!x || x.k !== "news") return err("notfound", 404);
+    await NT.delete(id); return json({ ok: true });
+  }
   if (p[0] === "announce" && m === "POST") {
     if (!isPlat(me)) return err("forbidden", 403);
     const text = clip(b.text, 500); if (!text) return err("text");
-    const h = clip(b.h, 80), v = clip(b.v, 12);
-    await NT.setJSON("all:" + String(Date.now()).padStart(13, "0") + ":" + rid(), { k: "news", text, ...(h ? { h } : {}), ...(v ? { v } : {}), ts: Date.now() });
+    const h = clip(b.h, 80), v = clip(b.v, 12), L = {};
+    // переводы и карточка в Ленте (cd — до какого времени её показывать, 14 дней)
+    for (const g of ["en", "ky"]) { const q = b.l && b.l[g], x = q && clip(q.text, 500); if (x) L[g] = { text: x, h: clip(q.h, 80) }; }
+    await NT.setJSON("all:" + String(Date.now()).padStart(13, "0") + ":" + rid(), { k: "news", text, ...(h ? { h } : {}), ...(v ? { v } : {}), ...(Object.keys(L).length ? { l: L } : {}), ...(b.card && h ? { cd: Date.now() + 14 * DAY } : {}), ...(okImg(b.im, 60000) ? { im: b.im } : /^[a-z]{2,10}$/.test(String(b.ic || "")) ? { ic: b.ic } : {}), ts: Date.now() });
+    await bg(async () => { const ids = [...new Set((await keysOf(K, "ps:")).map((k) => k.split(":")[1]))].filter((x) => x !== me.id); for (let i = 0; i < ids.length; i += 20) await Promise.all(ids.slice(i, i + 20).map((x) => pushTo(x, "nt", (l) => { const q = L[l] || { h, text }; return { t: q.h || h || "Chogul", b: q.text.replace(/\s+/g, " ").slice(0, 160), u: "/#go=n" }; }))); });
     return json({ ok: true });
   }
   /* ОТЗЫВЫ о приложении/сайте: оценка 1–5 + текст. Админ отвечает сам или берёт черновик ИИ; можно включить автоответ ИИ. */
