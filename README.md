@@ -54,4 +54,5 @@
 
 ## Связь
 
-WhatsApp: +996 702 486 477
+- WhatsApp: +996 702 486 477
+- Telegram: [@kanobro](https://t.me/kanobro)
