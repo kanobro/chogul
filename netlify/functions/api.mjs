@@ -39,7 +39,7 @@ const banInfo = (u) => (u && u.ban && (u.ban.until === 0 || u.ban.until > Date.n
 // жалоба на пользователя: 24 часа нельзя создавать стартапы и писать сообщения (данные не трогаем)
 const limInfo = (u) => (u && u.lim && u.lim.until > Date.now() ? { until: u.lim.until, ...(u.lim.adm ? { adm: 1 } : {}) } : null);
 const limErr = (l) => new Response(JSON.stringify({ error: "limited", until: l.until }), { status: 403, headers: { "content-type": "application/json" } });
-const banErr = (bi) => new Response(JSON.stringify({ error: "banned", until: bi.until, reason: bi.reason }), { status: 403, headers: { "content-type": "application/json" } });
+const banErr = (bi, uid) => new Response(JSON.stringify({ error: "banned", until: bi.until, reason: bi.reason, uid }), { status: 403, headers: { "content-type": "application/json" } });
 const pollView = (pl, uid) => {
   const votes = pl.votes || {};
   const opts = pl.opts.map((t, i) => { const vs = Object.values(votes).filter((v) => v.s.includes(i)); return { t, n: vs.length, names: pl.anon ? undefined : vs.map((v) => v.n).slice(0, 20) }; });
@@ -120,7 +120,7 @@ const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); retu
 /* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
    Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
    d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
-const UPDV = "3.3"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const UPDV = "3.4"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
 const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
 const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
 const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
@@ -514,7 +514,7 @@ const dgText = (d) => {
   P("Изменение и расторжение", "Изменить или расторгнуть договор можно только с согласия обеих сторон.", "Если одна сторона серьёзно нарушила договор, вторая может требовать расторжения через суд.");
   P("Споры", "Сначала стороны пытаются договориться. Если за 30 дней не получилось, спор решает суд по законам Кыргызской Республики.");
   if (f.extra) P("Дополнительные условия", f.extra);
-  P("Подписи", "Стороны подписывают договор в приложении Chogul: каждая вводит своё полное имя и подтверждает подпись паролем аккаунта или кодом из письма. Стороны признают такую подпись простой электронной подписью и согласны, что она равна подписи на бумаге, если закон не требует другой формы.", "По просьбе любой стороны договор подписывают и на бумаге.", "Chogul не является стороной договора, не принимает и не хранит деньги сторон и не отвечает за выполнение договора.");
+  P("Подписи", "Стороны подписывают договор в приложении Chogul: каждая вводит своё полное имя, отмечает согласие и расписывается от руки на экране. Стороны признают такую подпись простой электронной подписью и согласны, что она равна подписи на бумаге, если закон не требует другой формы.", "По просьбе любой стороны договор подписывают и на бумаге.", "Chogul не является стороной договора, не принимает и не хранит деньги сторон и не отвечает за выполнение договора.");
   return L.join("\n").trim();
 };
 const LX = (l) => ({ en: 1, ky: 2 })[l] || 0;
@@ -559,10 +559,10 @@ const ML = {
   check: (c) => (l) => {
     const i = LX(l), what = i && AMAP[c.what] ? AMAP[c.what][i - 1] : i && c.hat ? ["Hat “" + c.hat + "”", "«" + c.hat + "» калпагы"][i - 1] : c.what;
     const MTH = { qr: ["QR-код", "QR code", "QR-код"], card: ["перевод на карту / по номеру", "transfer to a card / phone number", "картага / номерге которуу"], crypto: ["криптовалюта USDT", "USDT cryptocurrency", "USDT криптовалютасы"] };
-    const T = [["Оплата подтверждена — спасибо!", "Чек Chogul", "Услуга", "Сумма", "Способ", "Дата оплаты", "Действует до", "Номер платежа", "Отменить можно в любой момент в Профиль → ⋯ → Настройки → Аккаунт — вернём деньги за неиспользованные дни."],
-      ["Payment confirmed — thank you!", "Chogul receipt", "Service", "Amount", "Method", "Payment date", "Valid until", "Payment number", "You can cancel at any time in Profile → ⋯ → Settings → Account — we will refund the unused days."],
-      ["Төлөм ырасталды — рахмат!", "Chogul чеги", "Кызмат", "Суммасы", "Ыкмасы", "Төлөнгөн күнү", "Жарактуу мөөнөтү", "Төлөмдүн номери", "Каалаган убакта Профиль → ⋯ → Жөндөөлөр → Аккаунт бөлүмүнөн жокко чыгарсаңыз болот — пайдаланылбаган күндөрдүн акчасын кайтарабыз."]][i];
-    return T[0] + "\n\n" + T[1] + "\n" + T[2] + ": " + what + (c.title ? " («" + c.title + "»)" : "") + "\n" + T[3] + ": $" + c.amount + "\n" + T[4] + ": " + ((MTH[c.method] || [])[i] || c.method) + "\n" + T[5] + ": " + c.date + (c.till ? "\n" + T[6] + ": " + c.till : "") + "\n" + T[7] + ": " + c.id + (c.hat ? "" : "\n\n" + T[8]);
+    const T = [["Оплата подтверждена — спасибо!", "Чек Chogul", "Услуга", "Сумма", "Способ", "Дата оплаты", "Действует до", "Номер платежа", "Остановить продвижение можно на странице стартапа. Деньги за оставшиеся дни не возвращаются.", "Отменить Pro можно в любой момент: Профиль → ⋯ → Настройки → Аккаунт. Деньги за оставшиеся дни не возвращаются."],
+      ["Payment confirmed — thank you!", "Chogul receipt", "Service", "Amount", "Method", "Payment date", "Valid until", "Payment number", "You can stop the promotion on the startup page. Money for the remaining days is not refunded.", "You can cancel Pro at any time: Profile → ⋯ → Settings → Account. Money for the remaining days is not refunded."],
+      ["Төлөм ырасталды — рахмат!", "Chogul чеги", "Кызмат", "Суммасы", "Ыкмасы", "Төлөнгөн күнү", "Жарактуу мөөнөтү", "Төлөмдүн номери", "Жайылтууну стартаптын барагынан токтотсоңуз болот. Калган күндөр үчүн акча кайтарылбайт.", "Pro тарифин каалаган убакта жокко чыгарсаңыз болот: Профиль → ⋯ → Жөндөөлөр → Аккаунт. Калган күндөр үчүн акча кайтарылбайт."]][i];
+    return T[0] + "\n\n" + T[1] + "\n" + T[2] + ": " + what + (c.title ? " («" + c.title + "»)" : "") + "\n" + T[3] + ": $" + c.amount + "\n" + T[4] + ": " + ((MTH[c.method] || [])[i] || c.method) + "\n" + T[5] + ": " + c.date + (c.till ? "\n" + T[6] + ": " + c.till : "") + "\n" + T[7] + ": " + c.id + (c.hat ? "" : "\n\n" + (/Pro/.test(c.what) ? T[9] : T[8]));
   },
 };
 // на каком языке написан отзыв: ң/ө/ү — кыргызский, латиница — английский, иначе русский (или кыргызский без этих букв, если приложение на кыргызском)
@@ -809,7 +809,7 @@ async function route(req, sh) {
     /* время и код записываем ДО отправки письма: раньше тридцать запросов сразу могли отправить тридцать писем (28.12) */
     const now = Date.now(), code = String(crypto.randomInt(100000, 1000000));
     const rec = await patchJ(K, "c:" + email, (x) => { const sent = (x.sent || []).filter((t) => t > now - 3600000); return (x.ts && now - x.ts < 30000) || sent.length >= 5 ? undefined : { h: sha(code), exp: now + 600000, tries: 0, ts: now, sent: [...sent, now] }; }, {}, true);
-    if (!rec) return "wait";
+    if (!rec) { const o = (await K.get("c:" + email, { type: "json" })) || {}; return o.ts && now - o.ts < 30000 ? "wait" : "wait_hour"; }
     try { await mail(email, ...ML.code(RL, code)); } catch (e) { await K.setJSON("c:" + email, { ...rec, ts: 0, exp: 0, sent: rec.sent.slice(0, -1) }); return e.message === "mail_unavailable" ? "mail_unavailable" : "mail_failed"; }
     for (const x of await keysOf(K, "ct:" + sha(email).slice(0, 24) + ":")) if (!x.includes(":" + rec.ts + ":")) await K.delete(x);
     return "ok";
@@ -836,7 +836,7 @@ async function route(req, sh) {
   const ipLimit = async (k, max, win) => { const now = Date.now(), r = await patchJ(K, "ip:" + k + ":" + sha(ip()).slice(0, 24), (x) => (now - x.t > win ? { n: 1, t: now } : { n: x.n + 1, t: x.t }), { n: 0, t: now }, true); return r ? r.n > max : !/^(pubs|unq|stp)$/.test(k); };
   const ipOver = async (k, max, win) => { const r = await K.get("ip:" + k + ":" + sha(ip()).slice(0, 24), { type: "json" }); return !!r && Date.now() - r.t <= win && r.n >= max; };
   const byContact = async (c) => { const id = await X.get(ckey(c)); return id ? await U.get(id, { type: "json" }) : null; };
-  const codeErr = (r) => r === "wait" ? err("wait", 429) : r === "mail_unavailable" ? err("mail_unavailable", 501) : err("mail_failed", 502);
+  const codeErr = (r) => r === "wait" || r === "wait_hour" ? err(r, 429) : r === "mail_unavailable" ? err("mail_unavailable", 501) : err("mail_failed", 502);
 
   const EV = st("events");
   // истории (24 ч) и публикации (в профиле человека или стартапа): store "posts"
@@ -848,6 +848,8 @@ async function route(req, sh) {
   async function delPost(key, v) {
     for (const it of v.items || []) await bigDel("y", it.mid, it.parts);
     await Promise.all([...(await keysOf(PO, "l:" + v.id + ":")), ...(await keysOf(PO, "c:" + v.id + ":")), ...(await keysOf(PO, "v:" + v.id + ":")), ...(await keysOf(PO, "q:c:" + v.id + ":")), "i:" + v.id, key].map((k) => PO.delete(k)));
+    /* уведомления о ней тоже убираем; у автора — и старые, без отметки mk */
+    await ntSync("p:" + v.id, null); if (v.a) { const ks = (await keysOf(NT, v.a + ":")).slice(-60); await Promise.all((await getMany(NT, ks)).filter((x) => x.v && x.v.pid === v.id).map((x) => NT.delete(x.key))); }
   }
   async function delPostsOf(prefix) { for (const { key, v } of await list(PO, prefix)) if (v && v.id) await delPost(key, v); }
   // seats — мест (0 = без ограничения); entry: "pass" — вход только по пропуску из приложения, "paid" — без пропуска за price сом
@@ -1053,7 +1055,7 @@ async function route(req, sh) {
     if (!u || !u.pw || !safeEq(hash(String(b.password || ""), u.salt), u.pw)) { await lock(k, false); await ipLimit("lgf", 60, 900000); return err("credentials", 401); }
     if (isMail(u.contact) && p[1] !== "verify" && !(u.devs || []).includes(sha(b.device || ""))) {
       const r = await sendCode(u.contact.toLowerCase());
-      return r === "ok" || r === "wait" ? err("verify", 403) : codeErr(r);
+      return r === "ok" || r === "wait" || r === "wait_hour" ? err("verify", 403) : codeErr(r);
     }
     if (p[1] === "verify" && isMail(u.contact) && !(u.devs || []).includes(sha(b.device || ""))) {
       if (!(await checkCode(u.contact.toLowerCase(), b.code))) { await lock(k, false); return err("code", 401); }
@@ -1103,7 +1105,7 @@ async function route(req, sh) {
     for (const { v: d } of await list(DGS, "c:")) {
       if (!d || !d.a || !d.b) continue;
       const nm = DGK[d.kind] + " «" + d.title + "»", say = async (tag, ids, k) => { if (!(await setNew(K, "dgr:" + d.id + ":" + tag, "1"))) return; for (const id of ids) { const x = await U.get(id, { type: "json" }); if (x && !x.del) try { await notify(id, k, { cid: d.id, t: nm }); } catch {} } };
-      if (d.st === "sent") { const left = d.ts + 14 * DAY - now; if (left > 0 && left <= 2 * DAY) { /* вышел из команды — подписать уже нельзя, не зовём */ if (await J.get("u:" + (d.a.own ? d.b.id : d.a.id) + ":" + d.sid)) await say("s", [d.b.id], "ctdue"); } else if (left <= 0 && left > -3 * DAY) await say("x", [d.a.id], "ctexp"); }
+      if (d.st === "sent") { const left = d.ts + 14 * DAY - now; if (left > 0 && left <= 2 * DAY) { /* вышел из команды — подписать уже нельзя, не зовём */ if (["ok", "pending"].includes(((await J.get("u:" + (d.a.own ? d.b.id : d.a.id) + ":" + d.sid, { type: "json" })) || {}).st)) await say("s", [d.b.id], "ctdue"); } else if (left <= 0 && left > -3 * DAY) await say("x", [d.a.id], "ctexp"); }
       else if (d.st === "signed" && d.kind === "inv" && d.b.at) { const left = d.b.at + d.f.days * DAY - now; if (left > 0 && left <= DAY && d.f.days > 1) await say("p", [d.a.own ? d.b.id : d.a.id], "ctpay"); else if (left <= 0 && left > -3 * DAY) await say("q", [d.a.id, d.b.id], "ctpayx"); }
     }
     const by = new Map();
@@ -1209,7 +1211,7 @@ async function route(req, sh) {
   const allS = async () => (sh && sh.S ? JSON.parse(await sh.S) : list(S, ""));
   if (!me || (tk.v || 0) !== (me.tv || 0) || (tk.s && (me.sx || []).includes(tk.s))) return err("auth", 401);
   const freshCode = !!(tk.f && Date.now() - tk.f < 15 * 60000);
-  { const bi = !isPlat(me) && banInfo(me); if (bi) return banErr(bi); }
+  { const bi = !isPlat(me) && banInfo(me), sup = p[0] === "chats" && p[1] === "sup_" + me.id && (m === "GET" || (m === "POST" && (p[2] === "messages" || p[2] === "seen"))); if (bi && !sup) return banErr(bi, me.id); } // заблокированному открыт только его чат поддержки: иначе ему не у кого спросить, за что
   const myLim = !isPlat(me) && limInfo(me);
   // обновить проект «точечно»: свежая копия читается прямо перед записью, правки создателя не затираются
   // правка стартапа: пишем, только если за это время его никто не изменил, иначе берём свежий и повторяем (раньше из двух одновременных правок одна терялась)
@@ -1369,6 +1371,17 @@ async function route(req, sh) {
   // АВТОУДАЛЕНИЕ (как в Telegram): у сообщения срок exp; список сроков — K "xp:<время>:<ключ>", удаляет фоновая sched, а просроченное сразу не показываем
   /* function, а не const: фоновая _sch зовёт их раньше этой строки */
   function xpAdd(exp, k) { return K.set("xp:" + String(exp).padStart(13, "0") + ":" + k, "1"); }
+  /* ЦИТАТЫ В ОТВЕТАХ: исходное сообщение удалили — его текст в цитате больше не отдаём (раньше удалённое «у всех» можно было прочитать в ответе); изменили — в цитате новый текст. all — ключи, которые человек видит */
+  function reLive(rows, all) {
+    const s = new Set(all), by = new Map(rows.map((r) => [r.k, r]));
+    for (const r of rows) {
+      if (!r.re || !r.re.k) continue;
+      const o = by.get(r.re.k);
+      if (!s.has(r.re.k)) r.re = { k: null, name: "", text: "Удалённое сообщение", x: 1 };
+      else if (o && o.ed) r.re = { ...r.re, text: String(pvT(o.text) || (o.att ? attP(o.att) : o.poll ? o.poll.q : "")).slice(0, 80) };
+    }
+    return rows;
+  }
   async function liveC(ks) { const now = Date.now(); return (await getMany(C, ks)).filter((x) => !(x.v && x.v.exp && x.v.exp <= now)); }
   async function dropMsg(k, v) {
     await C.delete(k); await ntSync(k, null); if (v.poll) await pollDrop(k); if (v.att && v.att.id) await delFile(v.att.id, v.att);
@@ -1589,7 +1602,7 @@ async function route(req, sh) {
       if (no) return no;
       if (await dayCap("mailch", 5)) return err("limit", 429);
       const st = await sendCode(to);
-      if (st !== "ok") return err(st, st === "wait" ? 429 : st === "mail_unavailable" ? 501 : 502);
+      if (st !== "ok") return err(st, st === "wait" || st === "wait_hour" ? 429 : st === "mail_unavailable" ? 501 : 502);
       await K.setJSON("mch:" + me.id, { to, exp: Date.now() + 600000 });
       return json({ ok: true });
     }
@@ -1608,7 +1621,7 @@ async function route(req, sh) {
   if (p[0] === "me" && p[1] === "pwcode" && m === "POST") {
     if (!isMail(me.contact)) return err("contact");
     const st = await sendCode(String(me.contact).toLowerCase());
-    if (st === "wait") return err("wait", 429);
+    if (st === "wait" || st === "wait_hour") return err(st, 429);
     if (st !== "ok") return err(st, st === "mail_unavailable" ? 501 : 502);
     return json({ ok: true });
   }
@@ -1848,6 +1861,8 @@ async function route(req, sh) {
     });
     if (!x || !done) return false;
     await wasTeam(to, sid, rec); if (!gone) await wasTeam(me.id, sid, { ts: s0.oat || s0.ts }, true);
+    { const sk = "seen:" + to + ":" + sid, o = Number(await K.get(sk)) || 0, j = Number((rec && (rec.okt || rec.ts)) || 0); if (j > o) await K.set(sk, String(j)); } // написанное до вступления не становится «непрочитанным»
+    if (!stay) for (const { key, v } of await list(INV, "")) if (v && v.sid === sid && v.by === me.id) await INV.delete(key); // вышел — его старые ссылки больше не впускают
     await Promise.all([J.delete("u:" + to + ":" + sid), J.delete("s:" + sid + ":" + to)]);
     if (stay) { const v = { st: "ok", ts: now, okt: s0.oat || s0.ts || now }; await Promise.all([J.setJSON("u:" + me.id + ":" + sid, v), J.setJSON("s:" + sid + ":" + me.id, v)]); }
     else for (const { key, v } of await list(K, "tk:" + sid + ":")) if (v && !v.d && v.u === me.id) await patchJ(K, key, (y) => (y.u === me.id && !y.d ? { ...y, u: null } : undefined));
@@ -1875,7 +1890,7 @@ async function route(req, sh) {
     for (const k of await keysOf(K, "tk:" + sid + ":")) await K.delete(k);
     await delPostsOf("p:s_" + sid + ":");
     // чат проекта с файлами, приглашения, аналитика (личные переписки с создателем остаются — их видят только двое)
-    await Promise.all((await list(C, "g:" + sid + ":")).map(async ({ key, v }) => { if (v.att) await delFile(v.att.id, v.att); await C.delete(key); }));
+    await Promise.all((await list(C, "g:" + sid + ":")).map(async ({ key, v }) => { if (v.att) await delFile(v.att.id, v.att); await C.delete(key); await ntSync(key, null); }));
     await Promise.all([...(await keysOf(AN, "v:" + sid + ":")), ...(await keysOf(AN, "u:" + sid + ":")), "pc:" + sid, "fix1:" + sid].map((k) => AN.delete(k)));
     await Promise.all((await list(INV, "")).filter((x) => x.v.sid === sid).map((x) => INV.delete(x.key)));
   }
@@ -2367,7 +2382,7 @@ async function route(req, sh) {
     { const par = new Map(), fd = (x) => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; }; const owner = new Map();
       for (const u of users) { par.set(u.id, u.id); if (!(u.devs || []).length) nodev++; for (const h of u.devs || []) { if (owner.has(h)) { const a = fd(owner.get(h)), c = fd(u.id); if (a !== c) par.set(c, a); } else owner.set(h, u.id); } }
       people = new Set(users.map((u) => fd(u.id))).size; }
-    return json({ people, nodev, users: users.length, d1: since(1), d7: since(7), d30: since(30), pro: users.filter(hasPro).length, banned: users.filter((u) => banInfo(u)).length, multi: users.filter((u) => (sm.get(u.id) || []).length).length, refs: (await keysOf(K, "ref:")).length, startups: sts.length, startups7: sts.filter((s) => s.ts && now - s.ts <= 7 * DAY).length, buys, funnel: await (async () => { const js = (await list(J, "u:")).map((x) => ({ u: x.key.split(":")[1], s: x.key.split(":")[2], st: x.v && x.v.st })); const own = new Set(sts.map((s) => s.own)); const applied = new Set(js.filter((x) => x.st !== "inv").map((x) => x.u)); const ok = js.filter((x) => x.st === "ok"); const teams = new Set(ok.map((x) => x.s)); return { users: users.length, creators: own.size, applied: applied.size, apps: js.length, accepted: ok.length, teams: teams.size, ...(await (async () => {
+    return json({ people, nodev, users: users.length, d1: since(1), d7: since(7), d30: since(30), pro: users.filter(hasPro).length, banned: users.filter((u) => banInfo(u)).length, multi: users.filter((u) => (sm.get(u.id) || []).length).length, refs: (await keysOf(K, "ref:")).length, startups: sts.length, startups7: sts.filter((s) => s.ts && now - s.ts <= 7 * DAY).length, buys, funnel: await (async () => { const js = (await list(J, "u:")).map((x) => ({ u: x.key.split(":")[1], s: x.key.split(":")[2], st: x.v && x.v.st })); const own = new Set(sts.map((s) => s.own)); const applied = new Set(js.filter((x) => x.st !== "inv").map((x) => x.u)); const ok = js.filter((x) => x.st === "ok"); const teams = new Set(ok.map((x) => x.s)); return { users: users.length, creators: own.size, applied: applied.size, apps: js.length, accepted: new Set(ok.map((x) => x.u)).size, acN: ok.length, teams: teams.size, ...(await (async () => {
       const ks = (await keysOf(K, "fn:")).sort(), d0 = new Date(now - 29 * DAY).toISOString().slice(0, 10), step = {};
       for (const k of ks) if (k.slice(3) >= d0) for (const [n, v] of Object.entries((await K.get(k, { type: "json" })) || {})) step[n] = (step[n] || 0) + v;
       const from = ks.length ? Math.max(now - 30 * DAY, Date.parse(ks[0].slice(3))) : now;
@@ -2736,7 +2751,7 @@ async function route(req, sh) {
       const v = { id, kind, nh: 1, a: me.id, sid, ts, rq: rqId, items, text, tags: tagU.map((x) => x.id), tagU, spT, ...pSet(b), ...(b.vis === "f" ? { vis: "f" } : {}), ...(exU.length ? { ex: exU } : {}) };
       await PO.setJSON(key, v); await PO.set("i:" + id, key);
       for (const it of items) await M.setJSON("ym/" + it.mid, { own: me.id, pid: id, type: it.type, ts, ...(it.parts ? { parts: it.parts, size: it.size } : {}) });
-      for (const u of tagU) await notify(u.id, "ptag", { n: me.name, uid: me.id, pid: id, go: "/#go=p:" + id });
+      for (const u of tagU) await notify(u.id, "ptag", { n: me.name, uid: me.id, pid: id, mk: "p:" + id, go: "/#go=p:" + id });
       return json({ post: await out(v, true) });
     }
 
@@ -2809,7 +2824,7 @@ async function route(req, sh) {
       return json({ post: await out(nv, true) });
     }
     if (p[2] === "like" && (m === "POST" || m === "DELETE")) {
-      if (m === "POST") { await Promise.all([PO.set("l:" + pv.id + ":" + me.id, String(now)), PO.set("ml:" + me.id + ":" + pv.id, String(now))]); if (pv.a !== me.id) await bg(async () => { if (await setNew(K, "pln:" + pv.id + ":" + me.id, "1")) await notify(pv.a, "plike", { n: me.name, uid: me.id, pid: pv.id, go: "/#go=p:" + pv.id }); }); }
+      if (m === "POST") { await Promise.all([PO.set("l:" + pv.id + ":" + me.id, String(now)), PO.set("ml:" + me.id + ":" + pv.id, String(now))]); if (pv.a !== me.id) await bg(async () => { if (await setNew(K, "pln:" + pv.id + ":" + me.id, "1")) await notify(pv.a, "plike", { n: me.name, uid: me.id, pid: pv.id, mk: "p:" + pv.id, go: "/#go=p:" + pv.id }); }); }
       else await Promise.all([PO.delete("l:" + pv.id + ":" + me.id), PO.delete("ml:" + me.id + ":" + pv.id)]);
       return json({ likes: (await keysOf(PO, "l:" + pv.id + ":")).length, liked: m === "POST" });
     }
@@ -2826,7 +2841,8 @@ async function route(req, sh) {
       // лайки комментариев: ключ "q:<ключ комментария>:<uid>"
       const ql = await keysOf(PO, "q:c:" + pv.id + ":");
       for (const c of cs) { const pre = "q:" + c.k + ":"; const mine = ql.filter((x) => x.startsWith(pre)); c.lk = mine.length; c.liked = mine.includes(pre + me.id); }
-      return json({ comments: cs });
+      const lk = pv.hl && pv.a !== me.id ? null : await keysOf(PO, "l:" + pv.id + ":");
+      return json({ comments: cs, ...(lk ? { ln: lk.length, lm: lk.includes("l:" + pv.id + ":" + me.id) } : {}) });
     }
     if (p[2] === "comments" && !p[3] && m === "POST") { // «&& !p[3]»: лайк и жалоба на комментарий (…/comments/<ключ>/like) попадали сюда и отвергались как пустой комментарий
       if (pv.nc) return err("nocom", 403);
@@ -2840,8 +2856,8 @@ async function route(req, sh) {
       let reC = null;
       if (b.re && String(b.re).startsWith("c:" + pv.id + ":")) { reC = await PO.get(String(b.re), { type: "json" }); if (reC) c.re = { k: String(b.re), u: reC.u, n: reC.n }; }
       const ck = "c:" + pv.id + ":" + String(now).padStart(13, "0") + ":" + rid(); await PO.setJSON(ck, c); await PO.set(mcKey(me.id, ck), ck);
-      if (pv.a !== me.id) await notify(pv.a, "pcom", { n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), go: "/#go=p:" + pv.id });
-      if (reC && reC.u !== me.id && reC.u !== pv.a) await notify(reC.u, "pcom", { re: 1, n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), go: "/#go=p:" + pv.id });
+      if (pv.a !== me.id) await notify(pv.a, "pcom", { n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), mk: "p:" + pv.id, go: "/#go=p:" + pv.id });
+      if (reC && reC.u !== me.id && reC.u !== pv.a) await notify(reC.u, "pcom", { re: 1, n: me.name, uid: me.id, pid: pv.id, text: text.slice(0, 100), mk: "p:" + pv.id, go: "/#go=p:" + pv.id });
       return json({ comment: { k: ck, ...c } });
     }
     if (p[2] === "comments" && p[3] && m === "DELETE") {
@@ -3459,16 +3475,16 @@ async function route(req, sh) {
       const sq = new URL(req.url).searchParams, lim = Math.min(200, Math.max(0, Number(sq.get("n")) || 0)) || 200, bf = String(sq.get("bf") || ""), tq = sq.get("tp");
       // ранние сообщения: ?bf=<ключ> — до него, ?tp=<тема|0> — только эта тема
       if (bf || tq !== null) {
-        const id = tq && tq !== "0" ? tq : "", ks = (await keysOf(C, "g:" + sid + ":")).filter((k) => seenK(k) && (!bf || k < bf) && (tq === null || tpOf(k, ch.topics) === id));
+        const id = tq && tq !== "0" ? tq : "", kA = (await keysOf(C, "g:" + sid + ":")).filter(seenK), ks = kA.filter((k) => (!bf || k < bf) && (tq === null || tpOf(k, ch.topics) === id));
         const L = await liveC(ks.slice(-Math.min(lim, 100)));
-        return json({ more: ks.length > Math.min(lim, 100), messages: await Promise.all(L.filter((x) => x.v).map(async (x) => { const v = noOld({ ...x.v, k: x.key }); return v.poll ? { ...v, poll: pollView(await pollFill(v.k, v.poll), me.id) } : v; })) });
+        return json({ more: ks.length > Math.min(lim, 100), messages: reLive(await Promise.all(L.filter((x) => x.v).map(async (x) => { const v = noOld({ ...x.v, k: x.key }); return v.poll ? { ...v, poll: pollView(await pollFill(v.k, v.poll), me.id) } : v; })), kA) });
       }
       const [ksA, jl] = await Promise.all([keysOf(C, "g:" + sid + ":").then((L) => L.filter(seenK)), list(J, "s:" + sid + ":")]), more = ksA.length > lim;
       const ids = [s.own, ...jl.filter((x) => x.v.st === "ok").map((x) => x.key.split(":")[2])];
       const trP = Promise.all(ids.map((id) => K.get("seent:" + id + ":" + sid, { type: "json" }))), myP = K.get("seen:" + me.id + ":" + sid), rdP = Promise.all(ids.filter((id) => id !== me.id).map((id) => K.get("seen:" + id + ":" + sid))), lsP = Promise.all(ids.map(async (id) => [id, await K.get("ls:" + id)])), muP = K.get("mute:" + me.id + ":" + sid);
       const jm = new Map(jl.map((x) => [x.key.split(":")[2], x.v])), jinf = (id) => { const v = jm.get(id); return v ? { at: v.okt || v.ts || 0, ...(admin && ch.hh && v.hs > 1 ? { hid: 1 } : {}) } : {}; };
       const [msgs, mem0] = await Promise.all([
-        liveC(ksA.slice(-lim)).then((L) => Promise.all(L.map(async (x) => { const v = noOld({ ...x.v, k: x.key }); return v.poll ? { ...v, poll: pollView(await pollFill(v.k, v.poll), me.id) } : v; }))),
+        liveC(ksA.slice(-lim)).then((L) => Promise.all(L.map(async (x) => { const v = noOld({ ...x.v, k: x.key }); return v.poll ? { ...v, poll: pollView(await pollFill(v.k, v.poll), me.id) } : v; }))).then((L) => reLive(L, ksA)),
         Promise.all(ids.map(async (id) => { const u = await U.get(id, { type: "json" }); return u ? { ...lite(u), owner: id === s.own, admin: (ch.admins || []).includes(id), ...jinf(id), _h: (await lsHid(u, me)) || lsMeHid(u), _b: id !== me.id && !!(await BL.get("b:" + id + ":" + me.id)) } : null; })),
       ]);
       const members = mem0.filter(Boolean);
@@ -3508,7 +3524,13 @@ async function route(req, sh) {
       const v = await C.get(k, { type: "json" }); if (!v || v.sys) return err("notfound", 404);
       if (v.poll) return err("poll"); if (v.from !== me.id && !admin) return err("forbidden", 403);
       const k2 = k.replace(/-[0-9a-f]{6}$/, "") + tpTail(b.tp, ch.topics); if (k2 === k) return json({ ok: true, k });
-      await C.setJSON(k2, v); await C.delete(k);
+      /* ключ сообщения меняется: переносим всё, что на него ссылается (29.12) — скрытое «у меня» иначе появлялось снова, а ответы показывали «Удалённое сообщение» */
+      for (const hk of (await keysOf(K, "mhid:")).filter((x) => x.endsWith(":g:" + sid))) await patchJ(K, hk, (L) => (L.includes(k) ? L.map((y) => (y === k ? k2 : y)) : undefined), []);
+      await C.setJSON(k2, v);
+      await Promise.all((await list(C, "g:" + sid + ":")).filter((x) => x.v && x.v.re && x.v.re.k === k).map((x) => patchJ(C, x.key, (y) => (y.re && y.re.k === k ? { ...y, re: { ...y.re, k: k2 } } : undefined))));
+      await C.delete(k);
+      { const L = await K.get("ntm:" + k, { type: "json" }); if (L) { await K.setJSON("ntm:" + k2, L); await K.delete("ntm:" + k); await Promise.all(L.map((nk) => patchJ(NT, nk, (y) => (y && y.mk === k ? { ...y, mk: k2 } : undefined)))); } }
+      for (const rk of await keysOf(K, "rxn:" + k + ":")) { await K.set("rxn:" + k2 + rk.slice(("rxn:" + k).length), "1"); await K.delete(rk); }
       if ((ch.pins || []).includes(k)) await patchS(sid, (x) => { const c = x.chat || {}, pb = { ...(c.pinBy || {}) }; if (pb[k]) { pb[k2] = pb[k]; delete pb[k]; } x.chat = { ...c, pins: (c.pins || []).map((y) => (y === k ? k2 : y)), pinBy: pb }; });
       return json({ ok: true, k: k2 });
     }
@@ -3911,6 +3933,7 @@ async function route(req, sh) {
       const text = clip(b.text, 2000);
       if (!text && !msg.att) return err("text");
       if (!(await patchJ(C, k, (x) => ({ ...x, text, ed: Date.now() })))) return err("notfound", 404);
+      if (!ctx.g) await Promise.all([...new Set([me.id, ctx.d.other && ctx.d.other.id, ctx.d.sup].filter(Boolean))].map((uid) => dmLast(uid, ctx.cid)));
       await bg(() => ntSync(k, String(pvT(text) || (msg.att ? attP(msg.att) : "")).slice(0, 80)));
       return json({ ok: true });
     }
@@ -3949,6 +3972,7 @@ async function route(req, sh) {
         const att = await copyAtt(msg.att, acc2.s.id);
         if (att === "quota") return err("quota", 429);
         await C.setJSON("g:" + acc2.s.id + ":" + String(ts).padStart(13, "0") + ":" + rid() + tpTail(to.tp, acc2.s.chat.topics), { from: me.id, name: me.name, text: msg.text || "", ts, att, mn: [], re: null, fw: { name: author } });
+        { const s2 = acc2.s, pv = (pvT(msg.text) || (msg.att ? attP(msg.att) : "")).slice(0, 120); await bg(async () => { const ids = [s2.own, ...(await list(J, "s:" + s2.id + ":")).filter((x) => x.v.st === "ok").map((x) => x.key.split(":")[2])].filter((id, i, z) => id !== me.id && z.indexOf(id) === i); await Promise.all(ids.map(async (uid) => { if (await K.get("mute:" + uid + ":" + s2.id)) return; await pushTo(uid, "grp", (l) => ({ t: s2.title, b: me.name + ": " + pvL(pv, l), u: "/#go=g:" + s2.id })); })); }); }
         return json({ ok: true });
       }
       if (to.c) {
@@ -4031,7 +4055,7 @@ async function route(req, sh) {
       if (!d2) return err("forbidden", 403);
       if (d2.other && !(await blockedEither(me.id, d2.other.id))) {
         const ks = await keysOf(C, cid + ":");
-        for (let i = 0; i < ks.length; i += 50) await Promise.all(ks.slice(i, i + 50).map(async (k) => { const v = await C.get(k, { type: "json" }); if (v && v.att) await delFile(v.att.id, v.att); if (v && v.poll) await pollDrop(k); await C.delete(k); }));
+        for (let i = 0; i < ks.length; i += 50) await Promise.all(ks.slice(i, i + 50).map(async (k) => { const v = await C.get(k, { type: "json" }); if (v && v.att) await delFile(v.att.id, v.att); if (v && v.poll) await pollDrop(k); await C.delete(k); await ntSync(k, null); }));
         for (const uid of [me.id, d2.other.id]) { await I.delete(uid + ":" + cid); await K.delete("mhid:" + uid + ":" + cid); await K.set("chdel:" + uid + ":" + cid, String(Date.now())); }
         await K.delete("dmpins:" + cid); await K.delete("dmpinby:" + cid);
         return json({ ok: true, both: true });
@@ -4134,9 +4158,9 @@ async function route(req, sh) {
       const [delAt0, ks0, hid0, pk0, mine, peer0, ls0] = await Promise.all([K.get("chdel:" + me.id + ":" + cid), keysOf(C, cid + ":"), K.get("mhid:" + me.id + ":" + cid, { type: "json" }), K.get("dmpins:" + cid, { type: "json" }), I.get(me.id + ":" + cid, { type: "json" }), dA.other ? I.get(dA.other.id + ":" + cid, { type: "json" }) : null, dA.other ? K.get("ls:" + dA.other.id) : null]);
       const delAt = Number(delAt0) || 0, hs = new Set(hid0 || []), pk = pk0 || [], ks = ks0.filter((k) => keyTs(k) > delAt && !hs.has(k)), more = ks.length > lim;
       // ?bf=<ключ> — ранние сообщения до него; ничего не отмечаем прочитанным
-      if (sq.get("bf")) { const kb = ks.filter((k) => k < sq.get("bf")), n = Math.min(lim, 100), L = (await liveC(kb.slice(-n))).filter((x) => x.v).map((x) => ({ ...x.v, k: x.key })); await Promise.all(L.map(async (r) => { if (r.poll) r.poll = pollView(await pollFill(r.k, r.poll), me.id); })); return json({ messages: L, more: kb.length > n }); }
+      if (sq.get("bf")) { const kb = ks.filter((k) => k < sq.get("bf")), n = Math.min(lim, 100), L = (await liveC(kb.slice(-n))).filter((x) => x.v).map((x) => ({ ...x.v, k: x.key })); reLive(L, ks); await Promise.all(L.map(async (r) => { if (r.poll) r.poll = pollView(await pollFill(r.k, r.poll), me.id); })); return json({ messages: L, more: kb.length > n }); }
       const [rows0, pinBy0] = await Promise.all([liveC(ks.slice(-lim)), pk.length ? K.get("dmpinby:" + cid, { type: "json" }) : null]), ttl = Number(await K.get("ttl:" + cid)) || 0;
-      const rows = rows0.map((x) => ({ ...x.v, k: x.key })), pinBy = pinBy0 || {};
+      const rows = reLive(rows0.map((x) => ({ ...x.v, k: x.key })), ks), pinBy = pinBy0 || {};
       await Promise.all(rows.map(async (r) => { if (r.poll) r.poll = pollView(await pollFill(r.k, r.poll), me.id); }));
       const pins = (await Promise.all(pk.filter((k) => pinAlive(pinBy, k) && !hs.has(k) && keyTs(k) > delAt).map(async (k) => { const r = rows.find((x) => x.k === k); if (r) return r; const v = await C.get(k, { type: "json" }); return v ? { ...v, k } : null; }))).filter(Boolean);
       // открыл чат — всё прочитано
