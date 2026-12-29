@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Страница не найдена</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#F4F3FB;--card:#fff;--tx:#111;--mut:#6b6b70;--ac:#5046E5;--soft:#dfe8ff;color-scheme:light}
+html.dk{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#a1a1a8;--ac:#6C63F5;--soft:#1b2a4f;color-scheme:dark}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--tx);-webkit-tap-highlight-color:transparent}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))}
+.pic{width:220px}.pic svg{display:block;width:100%;height:auto;overflow:visible}
+/* места разъехались от стола и тянутся к нему, пока связи нет */.s{animation:s 2.6s ease-in-out infinite}.a{--x:14px;--y:14px}.b{--x:-14px;--y:14px}.c{--x:-18px;--y:0}.d{--x:18px;--y:0}.e{--x:14px;--y:-16px}.f{--x:-14px;--y:-16px}
+@keyframes s{0%,100%{transform:none}50%{transform:translate(var(--x),var(--y))}}
+h1{font-size:24px;line-height:1.25;margin:28px 0 8px;letter-spacing:-.2px}
+p{margin:0;color:var(--mut);font-size:16px;line-height:1.45;max-width:300px}
+button{margin-top:28px;min-width:200px;min-height:50px;padding:0 28px;border:0;border-radius:16px;background:var(--ac);color:#fff;box-shadow:inset 0 -3px 0 rgba(20,10,85,.22),inset 0 1px 0 rgba(255,255,255,.22);font-weight:600;font-size:16px;font-family:inherit;cursor:pointer;transition:transform .12s,opacity .2s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.6}
+@media (max-height:420px){.pic{width:110px}h1{margin-top:14px;font-size:20px}button{margin-top:14px;min-height:44px}}
+@media (prefers-reduced-motion:reduce){.s{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="pic" aria-hidden="true"><svg viewBox="0 60 512 400"><g class="s a"><path d="M96 122v20a54 35 0 0 0 108 0v-20z" fill="#9C96D8"/><ellipse cx="150" cy="122" rx="54" ry="35" fill="#C9C5F5"/></g><g class="s b"><path d="M308 122v20a54 35 0 0 0 108 0v-20z" fill="#9C96D8"/><ellipse cx="362" cy="122" rx="54" ry="35" fill="#C9C5F5"/></g><g class="s c"><path d="M404 250v20a54 35 0 0 0 108 0v-20z" fill="#9C96D8"/><ellipse cx="458" cy="250" rx="54" ry="35" fill="#C9C5F5"/></g><g class="s d"><path d="M0 250v20a54 35 0 0 0 108 0v-20z" fill="#9C96D8"/><ellipse cx="54" cy="250" rx="54" ry="35" fill="#C9C5F5"/></g><path d="M146 226v34a110 70 0 0 0 220 0v-34z" fill="#3A2FC4"/><ellipse cx="256" cy="226" rx="110" ry="70" fill="#5B50EE"/><g fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"><path d="M234 204c0-15 10-22 23-22s23 8 23 20c0 15-23 16-23 33"/></g><circle cx="257" cy="258" r="8" fill="#fff"/><g class="s e"><path d="M96 390v20a54 35 0 0 0 108 0v-20z" fill="#9C96D8"/><ellipse cx="150" cy="390" rx="54" ry="35" fill="#C9C5F5"/></g><g class="s f"><path d="M308 390v20a54 35 0 0 0 108 0v-20z" fill="#E39B14"/><ellipse cx="362" cy="390" rx="54" ry="35" fill="#FFCB45"/></g></svg></div>
+<h1 id="h">Страница не найдена</h1>
+<p id="p" aria-live="polite">Возможно, в ссылке ошибка или страницу убрали.</p>
+<button id="b">Открыть Chogul</button>
+</main>
+<script>
+(function(){
+  var L="ru",th="",$=function(i){return document.getElementById(i)};
+  try{L=localStorage.getItem("chogul_lang")||"";if(!L){var nl=(navigator.languages||[navigator.language||"ru"]).join(",").toLowerCase();L=/(^|,)ky/.test(nl)?"ky":/(^|,)ru/.test(nl)?"ru":/(^|,)en/.test(nl)?"en":"ru"}th=(JSON.parse(localStorage.getItem("chogul_ui")||"{}")||{}).theme||""}catch(e){}
+  var T={ru:["Страница не найдена","Возможно, в ссылке ошибка или страницу убрали.","Открыть Chogul"],en:["Page not found","The link may be wrong, or the page was removed.","Open Chogul"],ky:["Барак табылган жок","Шилтемеде ката бар же барак өчүрүлгөн окшойт.","Chogul'ду ачуу"]};
+  T=T[L]||T.ru;document.documentElement.lang=L;document.title=T[0];$("h").textContent=T[0];$("p").textContent=T[1];$("b").textContent=T[2];
+  document.documentElement.classList.toggle("dk",th==="dark"||(th!=="light"&&!!window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches));
+  $("b").onclick=function(){location.href="/"};
+})();
+</script>
+</body>
+</html>
