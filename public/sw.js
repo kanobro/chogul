@@ -94,7 +94,8 @@ self.addEventListener("notificationclick", (e) => {
   const D = e.notification.data || {}, u = D.u || "/", txt = String(e.reply || "").trim();
   if (D.k && (e.action === "read" || (e.action === "reply" && txt))) {
     e.waitUntil((async () => {
-      const body = (i) => JSON.stringify({ k: D.k, op: e.action, ...(i ? { t: i } : {}), ...(txt && e.action === "reply" ? { text: txt, rq: "nt-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10) } : {}) });
+      const rq = "nt-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); // один на все попытки: сервер узнаёт повтор и не пишет второй раз
+      const body = (i) => JSON.stringify({ k: D.k, op: e.action, ...(i ? { t: i } : {}), ...(txt && e.action === "reply" ? { text: txt, rq } : {}) });
       let ok = false;
       for (let i = 0; i < 3 && !ok; i++) {
         if (i) await new Promise((f) => setTimeout(f, 1500 * i));
