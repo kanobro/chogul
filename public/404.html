@@ -32,7 +32,7 @@ button:disabled{opacity:.6}
 <script>
 (function(){
   var L="ru",th="",$=function(i){return document.getElementById(i)};
-  try{L=localStorage.getItem("chogul_lang")||"";if(!L){var nl=(navigator.languages||[navigator.language||"ru"]).join(",").toLowerCase();L=/(^|,)ky/.test(nl)?"ky":/(^|,)ru/.test(nl)?"ru":/(^|,)en/.test(nl)?"en":"ru"}th=(JSON.parse(localStorage.getItem("chogul_ui")||"{}")||{}).theme||""}catch(e){}
+  try{L=localStorage.getItem("chogul_lang")||"";if(!L)L="ru";th=(JSON.parse(localStorage.getItem("chogul_ui")||"{}")||{}).theme||""}catch(e){}
   var T={ru:["Страница не найдена","Возможно, в ссылке ошибка или страницу убрали.","Открыть Chogul"],en:["Page not found","The link may be wrong, or the page was removed.","Open Chogul"],ky:["Барак табылган жок","Шилтемеде ката бар же барак өчүрүлгөн окшойт.","Chogul'ду ачуу"]};
   T=T[L]||T.ru;document.documentElement.lang=L;document.title=T[0];$("h").textContent=T[0];$("p").textContent=T[1];$("b").textContent=T[2];
   document.documentElement.classList.toggle("dk",th==="dark"||(th!=="light"&&!!window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches));

@@ -1,7 +1,7 @@
 /* Chogul service worker: нужен, чтобы приложение можно было установить на главный экран,
    чтобы системные уведомления работали на Android и чтобы приходили push-уведомления,
    когда Chogul закрыт. Хранит копию приложения (на случай медленной сети), страницу «Нет интернета» и картинки эмодзи; данные всегда с сервера. */
-const OFF = "ku-offline-v3";
+const OFF = "ku-offline-v4";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(OFF).then((c) => c.add("/offline.html")));
