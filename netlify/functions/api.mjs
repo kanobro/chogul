@@ -120,7 +120,7 @@ const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); retu
 /* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
    Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
    d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
-const UPDV = "3.5"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const UPDV = "3.6"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
 const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
 const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
 const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
@@ -759,6 +759,8 @@ async function route(req, sh) {
   let BGN = 0;
   const later = (job) => { if (!BGN && CTX && typeof CTX.waitUntil === "function") { CTX.waitUntil(job); return; } return job; };
   const bg = async (fn) => { const run = (async () => { BGN++; try { await fn(); } catch {} finally { BGN--; } })(); if (CTX && typeof CTX.waitUntil === "function") CTX.waitUntil(run); else await run; };
+  // сеанс закрыли — на то устройство больше не шлём. Записи без номера сеанса (старые) тоже убираем: свои устройства подпишутся снова сами
+  const pushDrop = async (uid, bad) => { for (const { key, v } of await list(K, "ps:" + uid + ":")) if (!v || !v.s || bad(v.s)) { await K.delete(key); const h = key.split(":")[2]; if ((await K.get("pe:" + h)) === uid) await K.delete("pe:" + h); } };
   const pushTo = async (uid, cat, mk) => {
     if (!uid) return;
     const job = (async () => {
@@ -768,7 +770,9 @@ async function route(req, sh) {
         const v = await vapid();
         await Promise.all(subs.map(async ({ key, v: s }) => {
           if (s.pr && s.pr[cat] === false) return;
-          const pl = mk(s.l || "ru"); if (!pl) return;
+          let pl = mk(s.l || "ru"); if (!pl) return;
+          // кнопки «Ответить» и «Прочитано» действуют, пока открыт сеанс этого устройства
+          if (pl.k && s.s) { const z = verifyObj(pl.k); if (z) { const { e: _e, ...q } = z; pl = { ...pl, k: signObj({ ...q, s: s.s }, 864e5) }; } }
           const code = await pushSend(v, s, { ...pl, c: cat, ts: Date.now() });
           if (code === 404 || code === 410) { await K.delete(key); await K.delete("pe:" + key.split(":")[2]); }
         }));
@@ -1083,7 +1087,7 @@ async function route(req, sh) {
       if (c >= MQDAY || Date.now() - t0 > 5000) break;
       const q = await K.get(k, { type: "json" }); if (!q || (q.lock && Date.now() - q.lock < 120000)) continue;
       const u = await U.get(k.slice(3), { type: "json" }); if (!updOk(u)) { await K.delete(k); continue; }
-      await K.setJSON(k, { ...q, lock: Date.now() });
+      if (!(await patchJ(K, k, (x) => (x.lock && Date.now() - x.lock < 120000 ? undefined : { ...x, lock: Date.now() }), undefined, true))) continue;
       try { await updMail(u, L); await K.delete(k); await K.set(dk, String(++c)); }
       catch (e) { if ((q.tries || 0) >= 4) await K.delete(k); else await K.setJSON(k, { tries: (q.tries || 0) + 1, lock: Date.now() }); break; }
     }
@@ -1137,12 +1141,14 @@ async function route(req, sh) {
   // отложенное сообщение ушло (true) или вернулось в очередь. Фото и видео: каждый файл — своё сообщение альбома; то, что уже ушло при прошлой попытке, пропускаем
   const sqSend = async (k, q) => {
     const M0 = st("media"), u = await U.get(q.uid, { type: "json" }); if (!u) { await K.delete(k); return false; }
-    await K.setJSON(k, { ...q, lock: Date.now() });
+    if (u.del) { await K.delete(k); await sqFiles(q); return false; } // аккаунт отключён — от его имени ничего не уходит
+    // замок: два запуска в одну секунду не отправят одно и то же дважды
+    if (!(await patchJ(K, k, (x) => (x.lock && Date.now() - x.lock < 120000 ? undefined : { ...x, lock: Date.now() }), undefined, true))) return false;
     const path = q.g ? "gchat/" + q.g + "/messages" : "chats/" + q.c + "/messages", L = (q.atts || []).length ? q.atts : [null], al = L.length > 1 ? q.al || "sq-" + String(k).split(":").pop().slice(0, 16) : undefined; let r = null;
     for (let i = 0; i < L.length; i++) {
       if (L[i]) { const mt = await M0.get("m/" + L[i], { type: "json" }); if (!mt || mt.used) continue; }
       const z = i === L.length - 1;
-      r = await route(new Request("https://chogul.local/api/" + path, { method: "POST", headers: { authorization: "Bearer " + sign(u), "content-type": "application/json" }, body: JSON.stringify({ text: z ? q.text : "", tp: q.tp, ...(L[i] ? { att: { id: L[i] } } : {}), ...(al ? { al, ...(z ? {} : { mid: 1 }) } : {}) }) }));
+      r = await route(new Request("https://chogul.local/api/" + path, { method: "POST", headers: { authorization: "Bearer " + sign(u), "content-type": "application/json" }, body: JSON.stringify({ text: z ? q.text : "", tp: q.tp, ...(q.re && !i ? { re: q.re } : {}), ...(L[i] ? { att: { id: L[i] } } : {}), ...(al ? { al, ...(z ? {} : { mid: 1 }) } : {}) }) }));
       if (!r.ok) break;
       if (!z) await new Promise((f) => setTimeout(f, 5)); // время — часть ключа: в одну миллисекунду порядок файлов стал бы случайным
     }
@@ -1197,7 +1203,7 @@ async function route(req, sh) {
   if (p[0] === "pushact" && m === "POST") {
     const q = b || {};
     const d = verifyObj(String(q.k || "")), u = d && d.pa && /^(chats|gchat)\/[\w-]+$/.test(d.ch || "") ? await U.get(d.pa, { type: "json" }) : null;
-    if (!u || u.del || (u.tv || 0) !== d.v) return err("forbidden", 403);
+    if (!u || u.del || (u.tv || 0) !== d.v || (d.s && (u.sx || []).includes(d.s))) return err("forbidden", 403);
     const go = (path, body) => route(new Request("https://chogul.local/api/" + path, { method: "POST", headers: { authorization: "Bearer " + sign(u), "content-type": "application/json" }, body: JSON.stringify(body) }));
     const tp = d.tp ? { tp: d.tp } : {}, text = clip(q.text, 2000).trim();
     if (q.op === "reply") { if (!text) return err("empty"); const r = await go(d.ch + "/messages", { text, ...tp, ...(/^[\w-]{6,40}$/.test(String(q.rq || "")) ? { rq: String(q.rq), ...(q.t ? { rt: [Date.now()] } : {}) /* повтор: дубля не будет */ } : {}) }); if (!r.ok) return r; }
@@ -1234,7 +1240,7 @@ async function route(req, sh) {
       else if (it.k === "proj") { const mt = await M.get("pm/" + it.id, { type: "json" }); if (mt && mt.wait) await bigDel("p", it.id, mt.parts); }
       else { const mt = await M.get("m/" + it.id, { type: "json" }); if (mt && !mt.used && (all || !mt.sq)) await delFile(it.id, mt); }
     }
-    if (all) await K.delete(key); else await K.setJSON(key, keep.slice(-200));
+    if (all) await K.delete(key); else { const kp = new Set(keep.map((x) => x.id)), dn = new Set(q.map((x) => x.id).filter((x) => !kp.has(x))); if (dn.size) await patchJ(K, key, (z) => z.filter((x) => !dn.has(x.id)).slice(-200), []); }
   };
   const UPDAY = 300 * 1024 * 1024, BIGMAX = 50 * 1024 * 1024, BIGPART = 3 * 1024 * 1024;
   const upAllow = async (bytes) => {
@@ -1455,6 +1461,7 @@ async function route(req, sh) {
     if (m === "POST" && !p[1]) {
       if (myLim) return limErr(myLim);
       const at = Math.round(Number(b.at)), text = clip(b.text, 2000).trim(), c = b.c ? String(b.c) : null, g = b.g ? String(b.g) : null, tp = /^[0-9a-f]{6}$/.test(String(b.tp || "")) ? b.tp : undefined;
+      const re = b.re && String(b.re).startsWith((g ? "g:" + g : c) + ":") ? String(b.re).slice(0, 160) : undefined; // ответ: цитату проверит обычная отправка
       const atts = Array.isArray(b.atts) ? [...new Set(b.atts.map(String))].slice(0, 10) : [];
       if (!text && !atts.length) return err("empty");
       if (!c === !g) return err("bad");
@@ -1465,7 +1472,7 @@ async function route(req, sh) {
       // файлы уже загружены в этот чат: отмечаем, чтобы чистка неотправленного их не стёрла
       const mts = []; for (const id of atts) { const mt = /^[\w-]{6,60}$/.test(id) ? await M.get("m/" + id, { type: "json" }) : null; if (!mt || mt.used || mt.sq || mt.sid !== (g || c) || (mt.up && mt.up !== me.id)) return err("att"); mts.push([id, mt]); }
       for (const [id, mt] of mts) await M.setJSON("m/" + id, { ...mt, sq: 1 });
-      await K.setJSON("sq:" + String(at).padStart(13, "0") + ":" + rid(), { uid: me.id, c, g, tp, text, at, ...(atts.length ? { atts } : {}) });
+      await K.setJSON("sq:" + String(at).padStart(13, "0") + ":" + rid(), { uid: me.id, c, g, tp, re, text, at, ...(atts.length ? { atts } : {}) });
       return json({ ok: true });
     }
   }
@@ -1525,6 +1532,7 @@ async function route(req, sh) {
     me.tv = (me.tv || 0) + 1; // остальные устройства выходят
     await U.setJSON(me.id, me);
     for (const k of await keysOf(K, "ses:" + me.id + ":")) if (!tk.s || !k.endsWith(":" + tk.s)) await K.delete(k);
+    await pushDrop(me.id, (x) => x !== tk.s);
     return json({ token: sign(me, false, tk.s || (await newSes(me))), user: pub(me) });
   }
   /* удаление профиля как в больших сервисах: подтверждение паролем (или кодом из письма), причина, 21 день на отмену — достаточно снова войти */
@@ -1653,7 +1661,7 @@ async function route(req, sh) {
   }
   if (p[0] === "me" && p[1] === "sessions" && p[2] && m === "DELETE") {
     const s = String(p[2]).slice(0, 40); if (s === tk.s) return err("current", 400);
-    await K.delete("ses:" + me.id + ":" + s); me.sx = [...(me.sx || []).filter((x) => x !== s), s].slice(-60); await U.setJSON(me.id, me);
+    await K.delete("ses:" + me.id + ":" + s); me.sx = [...(me.sx || []).filter((x) => x !== s), s].slice(-60); await U.setJSON(me.id, me); await pushDrop(me.id, (x) => x === s);
     return json({ ok: true });
   }
   if (p[0] === "me" && p[1] === "qr" && p[2] && m === "POST") {
@@ -1668,6 +1676,7 @@ async function route(req, sh) {
   if (p[0] === "me" && p[1] === "logoutall" && m === "POST") {
     me.tv = (me.tv || 0) + 1; me.devh = [...new Set([...(me.devh || []), ...(me.devs || [])])].slice(-20); me.devs = []; me.sx = []; await U.setJSON(me.id, me);
     for (const k of await keysOf(K, "ses:" + me.id + ":")) await K.delete(k);
+    await pushDrop(me.id, () => true);
     return json({ token: sign(me, false, await newSes(me)) });
   }
   // «Кто смотрел профиль» за 30 дней: без Pro — только число, с Pro — список (как в LinkedIn Premium)
@@ -1756,7 +1765,7 @@ async function route(req, sh) {
     if (m === "GET" && !me.gbChk) {
       let L = await K.get("gb100", { type: "json" });
       if (!L) { L = (await list(U, "")).map((x) => x.v).filter((u) => u && u.id).sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(0, 100).map((u) => u.id); await K.setJSON("gb100", L); }
-      if (!L.includes(me.id) && L.length < 100) { L.push(me.id); await K.setJSON("gb100", L); }
+      if (!L.includes(me.id) && L.length < 100) L = (await patchJ(K, "gb100", (z) => (z.length >= 100 || z.includes(me.id) ? undefined : [...z, me.id]), [], true)) || (await K.get("gb100", { type: "json" })) || L;
       me.gbChk = 1;
       if (L.includes(me.id) && !me.gbOpen) { me.gbox = 1; await U.setJSON(me.id, me); } else await U.setJSON(me.id, me);
     }
@@ -1817,7 +1826,7 @@ async function route(req, sh) {
     }
     if (m === "DELETE") {
       if (!process.env.SESSION_SECRET || !safeEq(sha(req.headers.get("x-sch") || ""), sha(process.env.SESSION_SECRET))) return err("use_delreq", 403);
-      await K.delete("delq:" + me.id);
+      await K.set("delq:" + me.id, String(Date.now() + 15 * 60000)); // оборвалось на середине — через 15 минут продолжим; метку убираем, когда стёрто всё
       await st0("backup").set("w/" + me.id, String(Date.now())); // стёртый аккаунт из копии не возвращаем
       const byeL = (await K.get("lang:" + me.id)) || "ru"; // язык письма: ниже он стирается вместе с остальным
       for (const { v } of await list(S, "")) if (v.own === me.id && !(await toHeir(v))) await delStartup(v.id);
@@ -1847,7 +1856,9 @@ async function route(req, sh) {
       const urtTo = []; for (const pf of ["urt:", "urx:", "pvw:", "ses:", "mhid:", "tmw:", "seen:", "seent:", "seenh:", "unr:", "cuiv:"]) for (const k of await keysOf(K, pf)) { const q = k.split(":"); if (q[1] === me.id || (q[2] === me.id && (pf === "urt:" || pf === "pvw:" || pf === "urx:"))) { await K.delete(k); if (pf === "urt:" && q[1] !== me.id) urtTo.push(q[1]); } }
       await K.delete("urs:" + me.id); for (const x of urtTo) await urtFix(x);
       for (const k of await keysOf(DGS, "u:" + me.id + ":")) { const id = k.split(":")[2], d = await DGS.get("c:" + id, { type: "json" }); await DGS.delete(k); if (!d) continue; const o = d.a.id === me.id ? d.b.id : d.a.id; if (!["signed", "ended"].includes(d.st) || !(await DGS.get("u:" + o + ":" + id))) { await DGS.delete("c:" + id); await DGS.delete("u:" + o + ":" + id); await DGS.delete("s:" + d.sid + ":" + id); } }
-      await U.delete(me.id);
+      // отзыв о Chogul с его лайками и лайки под чужими отзывами
+      { const rk = await K.get("rvme:" + me.id); if (rk) { await st("reviews").delete(rk); for (const k of await keysOf(K, "rvl:" + rk + ":")) await K.delete(k); await K.delete("rvme:" + me.id); } for (const k of await keysOf(K, "rvl:")) if (k.endsWith(":" + me.id)) await K.delete(k); }
+      await U.delete(me.id); await K.delete("delq:" + me.id);
       // последнее письмо — когда уже всё стёрто; адрес после него нигде не остаётся
       if (me.del && isMail(me.contact)) try { const [sj, tx] = ML.deld(byeL, me.uname ? " (@" + me.uname + ")" : ""); await mail(me.contact, tx, sj); } catch {}
       return json({ ok: true });
@@ -2146,12 +2157,12 @@ async function route(req, sh) {
   }
   // выдать шапку: номер экземпляра (#N, как у подарков Telegram), себе — сразу надевается, в подарок — уведомление получателю
   const hatGive = async (toId, hid, fromU, msg, anon, keepHat, how, amt) => {
-    const u = await U.get(toId, { type: "json" }); if (!u || !HATS[hid] || HATS[hid].pro) return null;
+    let u = await U.get(toId, { type: "json" }); if (!u || !HATS[hid] || HATS[hid].pro) return null;
     const n = Number(await patchJ(K, "hatn:" + hid, (v) => (Number(v) || 0) + 1, 0)) || 1; // номер экземпляра не повторяется и при двух подарках сразу
     const gift = fromU && fromU.id !== toId;
-    u.hats = [...(u.hats || []), { id: hid, n, at: Date.now(), from: gift ? fromU.id : null, fn: gift ? fromU.name : null, anon: gift && !!anon, msg: gift ? clip(msg, 120) : "", how: gift ? (how === "grant" ? "grant" : "gift") : (how || "buy"), ...(Number(amt) > 0 ? { m: Number(amt) } : {}), ...(keepHat ? { pg: 1 } : {}) }].slice(-200);
-    if (!gift && !keepHat) u.hat = hid;
-    await U.setJSON(u.id, u);
+    const hat = { id: hid, n, at: Date.now(), from: gift ? fromU.id : null, fn: gift ? fromU.name : null, anon: gift && !!anon, msg: gift ? clip(msg, 120) : "", how: gift ? (how === "grant" ? "grant" : "gift") : (how || "buy"), ...(Number(amt) > 0 ? { m: Number(amt) } : {}), ...(keepHat ? { pg: 1 } : {}) };
+    // две шапки в одну секунду не затирают друг друга
+    u = await patchJ(U, toId, (z) => ({ ...z, hats: [...(z.hats || []), hat].slice(-200), ...(!gift && !keepHat ? { hat: hid } : {}) }), undefined); if (!u) return null;
     if (!gift) { const UU = u; for (const { v } of await list(S, "")) if (v.own === UU.id && (v.oh || null) !== (hatOn(UU) || null)) await patchS(v.id, (x) => { x.oh = hatOn(UU) || null; }); } // шапка видна в проектах автора
     if (gift) await notify(u.id, "hatgift", { n: anon ? "🤫" : fromU.name, a: HATS[hid].n, h: hid, uid: anon ? null : fromU.id, nn: n, how: how === "grant" ? "grant" : "gift" });
     else await notify(u.id, "hatnew", { a: HATS[hid].n, h: hid, nn: n, how: how || "buy", ...(Number(amt) > 0 ? { m: Number(amt) } : {}) }); // все приобретения шапок остаются в уведомлениях
@@ -3021,7 +3032,7 @@ async function route(req, sh) {
     const prev = await K.get("pe:" + h); if (prev && prev !== me.id) await K.delete("ps:" + prev + ":" + h);
     const pr = b.pr && typeof b.pr === "object" ? { dm: b.pr.dm !== false, grp: b.pr.grp !== false, nt: b.pr.nt !== false, req: b.pr.req !== false, rx: b.pr.rx !== false, fol: b.pr.fol !== false, newst: b.pr.newst !== false } : { dm: true, grp: true, nt: true, req: true };
     const l = ["ru", "en", "ky"].includes(b.lang) ? b.lang : "ru";
-    await K.setJSON("ps:" + me.id + ":" + h, { e, p: keys.p256dh, a: keys.auth, pr, l, ts: Date.now() });
+    await K.setJSON("ps:" + me.id + ":" + h, { e, p: keys.p256dh, a: keys.auth, pr, l, ts: Date.now(), ...(tk.s ? { s: tk.s } : {}) });
     await K.set("pe:" + h, me.id);
     return json({ ok: true });
   }
@@ -3166,7 +3177,7 @@ async function route(req, sh) {
       if (!process.env.ANTHROPIC_API_KEY) return err("ai_off", 501);
       const ai = await aiReview(r);
       if (!ai) return err("ai_fail", 502);
-      r.ai = ai; await RV.setJSON(key, r);
+      await patchJ(RV, key, (x) => ({ ...x, ai }));
       return json({ ai });
     }
     if (p[1] === "reply" && m === "POST") {
@@ -4075,7 +4086,7 @@ async function route(req, sh) {
         return { sid: s0.id, title: s0.title, photo: okImg(s0.chat && s0.chat.photo) || okImg(s0.logo), last: last ? (pvT(last.text) || (last.att ? attP(last.att) : last.poll ? "📊 " + last.poll.q : "")).slice(0, 60) : "", ts: last ? last.ts : s0.ts, sl: last && last.sil ? 1 : undefined, lev: last && last.sys && last.ev ? { ev: last.ev, pn: last.pn } : undefined, lby: last && !last.sys ? (last.from === me.id ? "me" : String(last.name || "").slice(0, 40)) : "", unread: newAll.slice(0, -99).filter((k) => !k.includes(":sys")).length + fresh.length, mention: fresh.filter((x) => (x.mn || []).includes(me.id)).length, muted };
       }));
       // фото и актуальное имя собеседника в личных чатах
-      await Promise.all(rows.map(async (r) => { if (!r.wid) return; const [pu, lsv] = await Promise.all([U.get(r.wid, { type: "json" }), K.get("ls:" + r.wid)]); if (pu) { r.wph = okImg(pu.thumb); r.ls = await lsFor(pu, lsv); if (String(r.cid).startsWith("dm_")) r.title = pu.name; else r.with = pu.name; } else r.gone = true; }));
+      await Promise.all(rows.map(async (r) => { if (!r.wid) return; const [pu, lsv] = await Promise.all([U.get(r.wid, { type: "json" }), K.get("ls:" + r.wid)]); if (pu) { r.wph = okImg(pu.thumb); r.wu = pu.uname || ""; r.ls = await lsFor(pu, lsv); if (String(r.cid).startsWith("dm_")) r.title = pu.name; else r.with = pu.name; } else r.gone = true; }));
       // личные чаты «без звука» — одним запросом списка ключей
       const [arV, pnV] = await arP; const muteSet = new Set(muK.map((k) => k.slice(mpx.length))), groups = (await grP).filter(Boolean), upx = "unr:" + me.id + ":", unS = new Set((await unP).map((k) => k.slice(upx.length)));
       for (const x of [...rows, ...groups]) if (unS.has(String(x.cid || "g:" + x.sid))) x.mk = 1;
@@ -4117,7 +4128,9 @@ async function route(req, sh) {
     if (p[2] === "ttl" && m === "POST") {
       const d = Number(b.d); if (!TTLD.includes(d)) return err("bad");
       if (dA.sup || dA.gone || (!dA.fav && !other)) return err("forbidden", 403);
+      if (other && (await blockedEither(me.id, other.id))) return err("blocked", 403);
       if ((Number(await K.get("ttl:" + cid)) || 0) === d) return json({ ok: true });
+      if (await dayCap("ttl", 40)) return err("cap", 429);
       if (d) await K.set("ttl:" + cid, String(d)); else await K.delete("ttl:" + cid);
       const ts = Date.now(); await C.setJSON(cid + ":" + String(ts).padStart(13, "0") + ":sys" + rid(), { from: "sys", sys: true, ev: "ttl" + d, pn: me.name, text: me.name + (d ? " включил(а) автоудаление" : " выключил(а) автоудаление"), ts });
       return json({ ok: true });
