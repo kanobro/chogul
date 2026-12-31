@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Код Chogul</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<style>
+:root{--bg:#F4F3FB;--card:#fff;--tx:#111;--mut:#6b6b70;--ac:#5046E5;--soft:#dfe8ff;color-scheme:light}
+html.dk{--bg:#000;--card:#1c1c1e;--tx:#fff;--mut:#a1a1a8;--ac:#6C63F5;--soft:#1b2a4f;color-scheme:dark}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--tx);-webkit-tap-highlight-color:transparent}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-sizing:border-box;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))}
+img{width:72px;height:72px;border-radius:18px;display:block}
+h1{font-size:24px;line-height:1.25;margin:22px 0 20px;letter-spacing:-.2px}
+p{margin:18px 0 0;color:var(--mut);font-size:16px;line-height:1.45;max-width:300px;min-height:46px}
+button{font-family:inherit;border:0;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation;transition:transform .12s,background .2s}
+button:active{transform:scale(.98)}
+button:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+#c{width:100%;max-width:340px;box-sizing:border-box;padding:22px 12px;border-radius:20px;background:var(--card);color:var(--num);font:700 40px/46px "SF Mono",Menlo,Consolas,monospace;letter-spacing:7px;text-indent:7px}
+#b{margin-top:14px;width:100%;max-width:340px;min-height:52px;border-radius:16px;background:var(--ac);color:#fff;font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+#b svg{width:20px;height:20px;display:none}#b.ok svg{display:block}
+:root{--num:#5046E5}html.dk{--num:#A9A3FF}
+[hidden]{display:none!important}
+@media (hover:hover) and (pointer:fine){#b:hover{filter:brightness(1.08)}}
+@media (max-width:340px){#c{font-size:34px;letter-spacing:5px;text-indent:5px}}
+</style>
+</head>
+<body>
+<main>
+<img src="/apple-touch-icon.png" alt="">
+<h1 id="h"></h1>
+<button id="c" type="button"></button>
+<button id="b" type="button"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg><span id="t"></span></button>
+<p id="p" aria-live="polite"></p>
+</main>
+<script>
+(function(){
+  /* сюда ведёт код из письма: /code.html#ru123456. Письмо копировать не умеет, а эта страница умеет */
+  var m=/^#(ru|en|ky)?(\d{6})$/.exec(location.hash),code=m?m[2]:"",L="ru",th="",$=function(i){return document.getElementById(i)};
+  try{L=(m&&m[1])||localStorage.getItem("chogul_lang")||"ru";th=(JSON.parse(localStorage.getItem("chogul_ui")||"{}")||{}).theme||""}catch(e){L=(m&&m[1])||"ru"}
+  var T={ru:["Ваш код Chogul","Скопировать код","Скопировано","Вернитесь в Chogul и вставьте код.","Не получилось скопировать. Введите эти цифры сами.","Кода здесь нет","Откройте код из письма ещё раз.","Открыть Chogul"],
+    en:["Your Chogul code","Copy code","Copied","Go back to Chogul and paste the code.","Couldn't copy it. Please type these digits yourself.","No code here","Open the code from the email again.","Open Chogul"],
+    ky:["Chogul кодуңуз","Кодду көчүрүү","Көчүрүлдү","Chogul'га кайтып, кодду коюңуз.","Көчүрүлгөн жок. Бул сандарды өзүңүз жазыңыз.","Бул жерде код жок","Каттагы кодду кайра ачыңыз.","Chogul'ду ачуу"]};
+  T=T[L]||T.ru;document.documentElement.lang=L;document.title=code?T[0]:T[5];
+  document.documentElement.classList.toggle("dk",th==="dark"||(th!=="light"&&!!window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches));
+  $("h").textContent=document.title;
+  if(!code){$("c").hidden=true;$("t").textContent=T[7];$("p").textContent=T[6];$("b").onclick=function(){location.href="/"};return}
+  $("c").textContent=code;$("c").setAttribute("aria-label",T[1]);$("t").textContent=T[1];
+  /* код не остаётся в адресе и в истории браузера */try{history.replaceState(null,"",location.pathname)}catch(e){}
+  function done(ok,quiet){if(ok){$("b").classList.add("ok");$("t").textContent=T[2];$("p").textContent=T[3]}else if(!quiet)$("p").textContent=T[4]}
+  function old(){var a=document.createElement("textarea"),r=false;a.value=code;a.setAttribute("readonly","");a.style.cssText="position:fixed;left:0;top:0;opacity:0;font-size:16px";document.body.appendChild(a);a.select();a.setSelectionRange(0,6);try{r=document.execCommand("copy")}catch(e){}a.remove();return r}
+  function copy(quiet){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(function(){done(true)},function(){done(!quiet&&old(),quiet)});else if(!quiet)done(old())}
+  $("c").onclick=$("b").onclick=function(){copy(false)};
+  /* где браузер разрешает без нажатия — копируем сразу; iPhone требует нажать */copy(true);
+})();
+</script>
+</body>
+</html>
