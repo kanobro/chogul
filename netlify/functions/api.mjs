@@ -120,7 +120,7 @@ const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); retu
 /* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
    Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
    d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
-const UPDV = "3.6"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const UPDV = "3.7"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
 const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
 const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
 const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
@@ -584,11 +584,18 @@ const mailHtml = (text, subject) => {
     if (L.length > 1 && kv.every(Boolean)) return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#F4F3FB;border-radius:14px">' + kv.map((m, i) => '<tr><td style="' + F + "font-size:14px;line-height:20px;color:#6B6B72;padding:" + (i ? 4 : 14) + "px 8px " + (i === kv.length - 1 ? 14 : 4) + 'px 16px;vertical-align:top">' + e(m[1]) + '</td><td style="' + F + "font-size:14px;line-height:20px;color:#1C1C1E;font-weight:600;padding:" + (i ? 4 : 14) + "px 16px " + (i === kv.length - 1 ? 14 : 4) + 'px 8px;text-align:right;vertical-align:top">' + e(m[2]) + "</td></tr>").join("") + "</table>";
     return '<p style="' + F + 'margin:0 0 16px;font-size:16px;line-height:24px;color:#1C1C1E">' + L.map(e).join("<br>") + "</p>";
   }).join("");
-  const cb = code ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="center" style="background:#F4F3FB;border-radius:18px;padding:26px 12px;font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:40px;line-height:46px;font-weight:700;letter-spacing:8px;color:#5046E5">' + code + "</td></tr></table>" : "";
+  /* письмо не умеет копировать само (почта запрещает код в письмах), поэтому код — ссылка на страницу code.html: она копирует. Код стоит после «#» и на сервер не уходит */
+  const cl = /ырастоо/.test(subject || "") ? "ky" : /[а-я]/i.test(subject || "") ? "ru" : "en", ch = { ru: "Нажмите на код, чтобы скопировать", en: "Tap the code to copy it", ky: "Көчүрүү үчүн кодду басыңыз" }[cl];
+  const cb = code ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="center" style="background:#F4F3FB;border-radius:18px"><a href="https://chogul.netlify.app/code.html#' + cl + code + '" style="display:block;padding:24px 12px 20px;text-decoration:none;color:#5046E5"><span style="font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:40px;line-height:46px;font-weight:700;letter-spacing:8px;color:#5046E5">' + code + '</span><br><span style="' + F + 'font-size:14px;line-height:28px;color:#6B6B72">' + e(ch) + "</span></a></td></tr></table>" : "";
   const bt = btn && !code ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 6px"><tr><td style="background:#5046E5;border-radius:16px"><a href="https://chogul.netlify.app" style="' + F + 'display:inline-block;padding:14px 28px;font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">' + e(btn) + "</a></td></tr></table>" : "";
-  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' + e(subject || "Chogul") + '</title></head><body style="margin:0;padding:0;background:#F4F3FB"><div style="display:none;max-height:0;overflow:hidden">' + e((code ? code + " · " : "") + s.replace(/\s+/g, " ").slice(0, 110)) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F3FB"><tr><td align="center" style="padding:28px 12px 32px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px"><tr><td style="padding:0 8px 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td><img src="https://chogul.netlify.app/apple-touch-icon.png" width="44" height="44" alt="" style="display:block;border-radius:12px"></td><td style="' + F + 'padding-left:12px;font-size:22px;line-height:28px;font-weight:700;color:#1C1C1E">Chogul</td></tr></table></td></tr><tr><td style="background:#ffffff;border-radius:24px;padding:28px 24px 22px"><h1 style="' + F + 'margin:0 0 16px;font-size:24px;line-height:30px;font-weight:700;color:#1C1C1E">' + e(title) + "</h1>" + cb + body + bt + '</td></tr><tr><td style="' + F + 'padding:18px 12px 0;font-size:12.5px;line-height:18px;color:#6B6B72;text-align:center">' + (small ? e(small).replace(/\n/g, "<br>") + "<br><br>" : "") + 'Chogul · <a href="https://chogul.netlify.app" style="color:#5046E5;text-decoration:none">chogul.netlify.app</a></td></tr></table></td></tr></table></body></html>';
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' + e(subject || "Chogul") + '</title></head><body style="margin:0;padding:0;background:#ffffff"><div style="display:none;max-height:0;overflow:hidden">' + e((code ? code + " · " : "") + s.replace(/\s+/g, " ").slice(0, 110)) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:20px 8px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px"><tr><td style="padding:0 8px 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td><img src="https://chogul.netlify.app/apple-touch-icon.png" width="44" height="44" alt="" style="display:block;border-radius:12px"></td><td style="' + F + 'padding-left:12px;font-size:22px;line-height:28px;font-weight:700;color:#1C1C1E">Chogul</td></tr></table></td></tr><tr><td style="padding:4px 8px 6px"><h1 style="' + F + 'margin:0 0 16px;font-size:24px;line-height:30px;font-weight:700;color:#1C1C1E">' + e(title) + "</h1>" + cb + body + bt + '</td></tr><tr><td style="' + F + 'padding:18px 12px 0;font-size:12.5px;line-height:18px;color:#6B6B72;text-align:center">' + (small ? e(small).replace(/\n/g, "<br>") + "<br><br>" : "") + 'Chogul · <a href="https://chogul.netlify.app" style="color:#5046E5;text-decoration:none">chogul.netlify.app</a></td></tr></table></td></tr></table></body></html>';
 };
+/* письмо не ушло — причина видна администратору в «Статистике» (31.12: коды перестали уходить всем, а узнали мы об этом от человека). Адрес и текст письма не записываем */
 async function mail(to, text, subject) {
+  try { return await mailGo(to, text, subject); }
+  catch (e) { try { await oopsAdd({ m: "mail not sent: " + [e.code || e.message, e.responseCode, (/\b[45]\.\d{1,3}\.\d{1,3}\b/.exec(e.response || "") || [])[0]].filter(Boolean).join(" "), p: "mail", d: "srv", v: UPDV }); } catch {} throw e; }
+}
+async function mailGo(to, text, subject) {
   if (globalThis.__mail) return globalThis.__mail(to, text, subject);
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error("mail_unavailable");
   const nm = (await import("nodemailer")).default;
@@ -849,7 +856,7 @@ async function route(req, sh) {
   // "l:<id>:<uid>" лайк, "c:<id>:<ts13>:<rid>" комментарий, "v:<id>:<uid>" просмотр истории. Файлы: M "yb/<mid>" + "ym/<mid>" {own, pid, type}
   const PO = st("posts");
   // файлы публикаций (k = "y") и проектов (k = "p"): часть 0 — "<k>b/<id>", часть i — "<k>b/<id>.<i>", описание — "<k>m/<id>"
-  async function bigDel(k, id, parts) { await M.delete(k + "b/" + id); for (let i = 1; i < (parts || 1); i++) await M.delete(k + "b/" + id + "." + i); await M.delete(k + "m/" + id); }
+  async function bigDel(k, id, parts) { await M.delete(k + "b/" + id); if (k === "p" || k === "y") await M.delete(k + "b/" + id + ".t"); /* лёгкая копия */ for (let i = 1; i < (parts || 1); i++) await M.delete(k + "b/" + id + "." + i); await M.delete(k + "m/" + id); }
   async function delPost(key, v) { for (const ck of await keysOf(PO, "c:" + v.id + ":")) await ntSync(ck, null);
     for (const it of v.items || []) await bigDel("y", it.mid, it.parts);
     await Promise.all([...(await keysOf(PO, "l:" + v.id + ":")), ...(await keysOf(PO, "c:" + v.id + ":")), ...(await keysOf(PO, "v:" + v.id + ":")), ...(await keysOf(PO, "q:c:" + v.id + ":")), "i:" + v.id, key].map((k) => PO.delete(k)));
@@ -1926,7 +1933,7 @@ async function route(req, sh) {
   }
   // ушёл или исключили: невыполненные задачи снова ничьи (иначе команда ждёт человека, которого нет), отложенные им сообщения в этот чат не уйдут
   async function outClean(sid, u) {
-    for (const { key, v } of await list(K, "tk:" + sid + ":")) if (v && !v.d && v.u === u) await patchJ(K, key, (y) => (y.u === u && !y.d ? { ...y, u: null } : undefined));
+    for (const { key, v } of await list(K, "tk:" + sid + ":")) if (v && !v.d && v.u === u) { await patchJ(K, key, (y) => (y.u === u && !y.d ? { ...y, u: null } : undefined)); await ntSync(key, null); } // уведомление «вам дали задачу» вело бы в закрытый чат
     for (const k of ["mute:" + u + ":" + sid, "unr:" + u + ":g:" + sid]) await K.delete(k);
     for (const { key, v } of await list(K, "sq:")) if (v && v.uid === u && v.g === sid) { await K.delete(key); await sqFiles(v); }
   }
@@ -2744,12 +2751,15 @@ async function route(req, sh) {
       if (b.id) { const r = await bigPart("y", (mt) => mt.own === me.id && !mt.pid); return r.e || json({ mid: r.id, type: r.mt.type, done: r.done }); }
       const type = MTYPES.includes(b.type) ? b.type : null; if (!type) return err("type");
       const r = await bigNew("y", { own: me.id, pid: null, type, ts: now }, true);
+      // лёгкая копия для сетки публикаций (как у фото проекта): 640 точек по ?t=1 и размытая картинка прямо в публикации
+      if (!r.e && !r.mt.parts && /^image\//.test(type) && b.th) { const z = Buffer.from(String(b.th), "base64"); if (z.length >= 100 && z.length <= 160 * 1024 && z[0] === 0xff && z[1] === 0xd8) { await M.set("yb/" + r.id + ".t", z); await M.setJSON("ym/" + r.id, { ...r.mt, t: 1, ...(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{40,1600}$/.test(String(b.lq || "")) ? { lq: String(b.lq) } : {}) }); } }
       return r.e || json({ mid: r.id, type, ...(r.mt.parts ? { parts: r.mt.parts, size: r.mt.size } : {}) });
     }
     if (p[0] === "posts" && p[1] === "media" && p[2] && m === "GET") {
       const meta = await M.get("ym/" + p[2], { type: "json" }); if (!meta) return err("notfound", 404);
       if (meta.pid) { const r = await byId(meta.pid); if (!r || !(await canSee(r.v))) return err("forbidden", 403); }
       else if (meta.own !== me.id) return err("forbidden", 403);
+      if (meta.t && new URL(req.url).searchParams.get("t")) { const z = await M.get("yb/" + p[2] + ".t", { type: "arrayBuffer" }); if (z) return new Response(z, { headers: { "content-type": "image/jpeg", "content-disposition": "inline", "x-content-type-options": "nosniff", "cache-control": "private, max-age=86400" } }); }
       return bigSend("y", p[2], meta);
     }
 
@@ -2767,7 +2777,7 @@ async function route(req, sh) {
       { const was = await sentAgo(PO, "p:" + (sid ? "s_" + sid : "u_" + me.id) + ":"); if (was) return json({ post: await out(was.v, true) }); }
       const mids = (Array.isArray(b.mids) ? b.mids : []).map(String).slice(0, 10);
       const items = [];
-      for (const mid of mids) { const meta = await M.get("ym/" + mid, { type: "json" }); if (!meta || meta.own !== me.id || meta.pid) return err("media"); if (meta.wait) return err("parts"); items.push({ mid, type: meta.type, ...(meta.parts > 1 ? { parts: meta.parts, size: meta.size } : {}) }); }
+      for (const mid of mids) { const meta = await M.get("ym/" + mid, { type: "json" }); if (!meta || meta.own !== me.id || meta.pid) return err("media"); if (meta.wait) return err("parts"); items.push({ mid, type: meta.type, ...(meta.parts > 1 ? { parts: meta.parts, size: meta.size } : {}), ...(meta.t ? { t: 1, ...(meta.lq ? { lq: meta.lq } : {}) } : {}) }); }
       const text = clip(b.text, 2200);
       if (!items.length && !text) return err("fields");
       if (!items.length && text.length < 2) return err("fields");
@@ -2783,7 +2793,7 @@ async function route(req, sh) {
       const key = "p:" + (sid ? "s_" + sid : "u_" + me.id) + ":" + String(ts).padStart(13, "0") + ":" + id;
       const v = { id, kind, nh: 1, a: me.id, sid, ts, rq: rqId, items, text, tags: tagU.map((x) => x.id), tagU, spT, ...pSet(b), ...(b.vis === "f" ? { vis: "f" } : {}), ...(exU.length ? { ex: exU } : {}) };
       await PO.setJSON(key, v); await PO.set("i:" + id, key);
-      for (const it of items) await M.setJSON("ym/" + it.mid, { own: me.id, pid: id, type: it.type, ts, ...(it.parts ? { parts: it.parts, size: it.size } : {}) });
+      for (const it of items) await M.setJSON("ym/" + it.mid, { own: me.id, pid: id, type: it.type, ts, ...(it.parts ? { parts: it.parts, size: it.size } : {}), ...(it.t ? { t: 1 } : {}) });
       for (const u of tagU) await notify(u.id, "ptag", { n: me.name, uid: me.id, pid: id, mk: "p:" + id, go: "/#go=p:" + id });
       return json({ post: await out(v, true) });
     }
@@ -3291,9 +3301,12 @@ async function route(req, sh) {
     }
     if (p[2] === "media") {
       const PMT = ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"];
+      /* ЛЁГКАЯ КОПИЯ ФОТО (31.12: плитка 160 точек качала снимок целиком, 300 КБ): th — до 640 точек, отдаётся по ?t=1; lq — размытая картинка в несколько сот байт прямо в карточке проекта, видна сразу. Делает приложение: на сервере рисовать нечем */
+      const pmLq = (x) => (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{40,1600}$/.test(String(x || "")) ? { lq: String(x) } : {});
+      const pmTh = async (id) => { const z = Buffer.from(String(b.th || ""), "base64"); if (z.length < 100 || z.length > 160 * 1024 || z[0] !== 0xff || z[1] !== 0xd8) return {}; await M.set("pb/" + id + ".t", z); return { t: 1, ...pmLq(b.lq) }; };
       // файл загружен целиком: добавить в проект или поставить на место старого (rep)
       const pmDone = async (id, mt) => {
-        const it = { id, type: mt.type, name: mt.name, ...(mt.parts > 1 ? { parts: mt.parts, size: mt.size } : {}) }; let ok = false, old = null;
+        const it = { id, type: mt.type, name: mt.name, ...(mt.parts > 1 ? { parts: mt.parts, size: mt.size } : {}), ...(/^image\//.test(mt.type) ? await pmTh(id) : {}) }; let ok = false, old = null;
         const fx = await patchS(sid, (x) => { const L = x.media || []; if (mt.rep) { old = L.find((z) => z.id === mt.rep) || null; if (old) { x.media = L.map((z) => (z.id === mt.rep ? it : z)); ok = true; } } else if (L.length < 8) { x.media = [...L, it]; ok = true; } });
         if (!ok) { await bigDel("p", id, mt.parts); return mt.rep ? err("notfound", 404) : err("limit", 400); }
         if (old) await bigDel("p", old.id, old.parts);
@@ -3310,12 +3323,23 @@ async function route(req, sh) {
         return r.e || (r.done ? pmDone(r.id, r.mt) : json({ id: r.id }));
       }
       if (m === "GET" && p[3]) {
+        const th = new URL(req.url).searchParams.get("t") === "1", pre = th ? M.get("pb/" + p[3] + ".t", { type: "arrayBuffer" }).catch(() => null) : null;
         const meta = await M.get("pm/" + p[3], { type: "json" });
         if (!meta || meta.sid !== sid || meta.wait) return err("notfound", 404);
         if (s.hidM && s.own !== me.id && !isPlat(me)) { const rec = await J.get("u:" + me.id + ":" + sid, { type: "json" }); if (!rec || rec.st !== "ok") return err("forbidden", 403); }
+        if (th) { const d = await pre; return d ? new Response(d, { headers: { "content-type": "image/jpeg", "content-disposition": "inline", "x-content-type-options": "nosniff", "cache-control": "private, max-age=86400" } }) : err("notfound", 404); }
         return bigSend("p", p[3], meta);
       }
       // изменить фото: {first:true} — сделать главным (первым); {data,type,name} — заменить файл (новый id на том же месте)
+      if (m === "PUT" && p[3] && b.th && !b.data) { // лёгкая копия для фото, загруженных раньше: её присылает приложение создателя или администратора
+        if (s.own !== me.id && !isPlat(me)) return err("forbidden", 403);
+        const it = (s.media || []).find((x) => x.id === p[3]); if (!it || !/^image\//.test(it.type)) return err("notfound", 404);
+        if (it.t) return json({ ok: true });
+        if (!(await upAllow(Math.floor(String(b.th).length * 0.75)))) return err("quota", 429);
+        const q = await pmTh(p[3]); if (!q.t) return err("type", 400);
+        await patchS(sid, (y) => { y.media = (y.media || []).map((z) => (z.id === p[3] ? { ...z, ...q } : z)); });
+        return json({ ok: true });
+      }
       if (m === "PUT" && p[3]) {
         if (s.own !== me.id) return err("forbidden", 403);
         const list = s.media || [], i = list.findIndex((x) => x.id === p[3]);
