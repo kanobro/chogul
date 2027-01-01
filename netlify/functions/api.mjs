@@ -120,7 +120,7 @@ const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); retu
 /* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
    Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
    d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
-const UPDV = "3.8"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const UPDV = "3.9"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
 const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
 const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
 const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
@@ -1516,7 +1516,7 @@ async function route(req, sh) {
     const r = await Promise.all(paths.map(async (x) => { if (!x) return [200, { pending: [] }]; /* место старого запроса о вложениях: порядок ответов менять нельзя */ try { const rs = await route(new Request(base + "/api/" + x, { headers: hd }), x.startsWith("me") ? null : { me: JSON.parse(JSON.stringify(me)), S: shP }); return [rs.status, await rs.json().catch(() => null)]; } catch { return [500, null]; } }));
     // что не изменилось с прошлого опроса — не отправляем заново (экономия трафика, когда проектов и чатов много): h — отпечатки прошлых ответов
     const hs = String(new URL(req.url).searchParams.get("h") || "").split(",");
-    return json({ t: Date.now(), r: r.map((x, i) => { if (x[0] !== 200 || !x[1] || !paths[i]) return x; const h = sha(JSON.stringify(x[1])).slice(0, 12); return hs[i] === h ? [200, null, h, 1] : [200, x[1], h]; }) });
+    return json({ uv: UPDV, t: Date.now(), r: r.map((x, i) => { if (x[0] !== 200 || !x[1] || !paths[i]) return x; const h = sha(JSON.stringify(x[1])).slice(0, 12); return hs[i] === h ? [200, null, h, 1] : [200, x[1], h]; }) });
   }
   // чаты заранее: последние 40 сообщений нескольких чатов одним запросом, без отметки «прочитано» — чат открывается сразу
   if (p[0] === "peek" && m === "GET") {
