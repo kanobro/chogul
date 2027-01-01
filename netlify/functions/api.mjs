@@ -120,7 +120,7 @@ const st = (n) => { const s = BKS.includes(n) ? tombOn(st0(n), n) : st0(n); retu
 /* РЕЗЕРВНАЯ КОПИЯ (решение владельца 28.12): раз в день после 3:00 по Бишкеку, хранится 7 дней в хранилище "backup".
    Копируем записи, но не сами фото, видео и файлы (b/…): они большие. Из служебного "codes" — только то, что нужно людям (BKK), без пропусков и кодов входа.
    d/<день>/<хранилище>/<часть> — записи, i/<день> — итог, t/… — что удалено через приложение (8 дней), w/<id> — стёртые аккаунты, job — ход работы. */
-const UPDV = "3.7"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
+const UPDV = "3.8"; // показываемая версия: письмо об обновлении и отметка у ошибок сервера
 const BKS = ["users", "contacts", "unames", "udir", "startups", "joins", "chats", "chatidx", "follows", "blocks", "contracts", "events", "posts", "payments", "reviews", "reports", "invites", "stats", "media", "codes"], BKN = 7;
 const BKK = /^(tk|urt|urx|urs|lang|dmpins|dmpinby|arch|cpin|cui|cuiv|hidpx|chdel|mhid|mute|ttl|xp|unhold|delq|frq|ref|refx|tino|rvl|rvme|rdv|exit|fn|yhide|hatn|rgm|seen|seent|tx_used)(:|$)|^(gb100|nbkr|rvauto|rvdedup1|srcs|srct)$/;
 const bkRow = (n, k) => (n === "media" ? !k.startsWith("b/") : n === "codes" ? BKK.test(k) : true);
@@ -201,7 +201,7 @@ const oopsAdd = async (o) => {
   const E = st0("oops"), s = oopsClean(o.s, 900), v = String(o.v || "").replace(/[^\d.]/g, "").slice(0, 8), d = ["iPhone", "Android", "pc", "srv"].includes(o.d) ? o.d : "pc", p = String(o.p || "").replace(/[^a-z0-9/_-]/gi, "").slice(0, 40);
   const k = "e:" + sha(m + "|" + (s.split("\n").find((x) => /:\d+/.test(x)) || "").trim() + "|" + v).slice(0, 24), now = Date.now();
   if (!(await E.get(k))) { const ks = await keysOf(E, "e:"); if (ks.length >= 200) return; }
-  await patchJ(E, k, (x) => ({ ...x, m, s: x.s || s, v, n: (x.n || 0) + 1, at: now, d: { ...x.d, [d]: ((x.d || {})[d] || 0) + 1 }, p: [...new Set([...(x.p || []), p])].filter(Boolean).slice(-5) }), { ts: now });
+  await patchJ(E, k, (x) => ({ ...x, m, s: x.s || s, v, n: (x.n || 0) + 1, at: now, ...(x.fx ? { fx: 0, re: 1 } : {}) /* отмеченная исправленной случилась снова — возвращается в список */, d: { ...x.d, [d]: ((x.d || {})[d] || 0) + 1 }, p: [...new Set([...(x.p || []), p])].filter(Boolean).slice(-5) }), { ts: now });
 };
 // ПРОФИЛЬ НЕ ТЕРЯЕТ ПОЛЯ: запись профиля целиком стирала то, что в эту же секунду сохранил другой запрос (например, фон, пока надевали шапку).
 // Перед записью берём свежую карточку и переносим в неё только те поля, которые поменял этот запрос
@@ -584,9 +584,9 @@ const mailHtml = (text, subject) => {
     if (L.length > 1 && kv.every(Boolean)) return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#F4F3FB;border-radius:14px">' + kv.map((m, i) => '<tr><td style="' + F + "font-size:14px;line-height:20px;color:#6B6B72;padding:" + (i ? 4 : 14) + "px 8px " + (i === kv.length - 1 ? 14 : 4) + 'px 16px;vertical-align:top">' + e(m[1]) + '</td><td style="' + F + "font-size:14px;line-height:20px;color:#1C1C1E;font-weight:600;padding:" + (i ? 4 : 14) + "px 16px " + (i === kv.length - 1 ? 14 : 4) + 'px 8px;text-align:right;vertical-align:top">' + e(m[2]) + "</td></tr>").join("") + "</table>";
     return '<p style="' + F + 'margin:0 0 16px;font-size:16px;line-height:24px;color:#1C1C1E">' + L.map(e).join("<br>") + "</p>";
   }).join("");
-  /* письмо не умеет копировать само (почта запрещает код в письмах), поэтому код — ссылка на страницу code.html: она копирует. Код стоит после «#» и на сервер не уходит */
-  const cl = /ырастоо/.test(subject || "") ? "ky" : /[а-я]/i.test(subject || "") ? "ru" : "en", ch = { ru: "Нажмите на код, чтобы скопировать", en: "Tap the code to copy it", ky: "Көчүрүү үчүн кодду басыңыз" }[cl];
-  const cb = code ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="center" style="background:#F4F3FB;border-radius:18px"><a href="https://chogul.netlify.app/code.html#' + cl + code + '" style="display:block;padding:24px 12px 20px;text-decoration:none;color:#5046E5"><span style="font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:40px;line-height:46px;font-weight:700;letter-spacing:8px;color:#5046E5">' + code + '</span><br><span style="' + F + 'font-size:14px;line-height:28px;color:#6B6B72">' + e(ch) + "</span></a></td></tr></table>" : "";
+  /* код — обычный текст, без ссылки (решение владельца 1.01.2027: «меня не должно кидать на другую страницу»). Почта не даёт письму копировать самому: удержание выделяет код целиком */
+  const cl = /ырастоо/.test(subject || "") ? "ky" : /[а-я]/i.test(subject || "") ? "ru" : "en", ch = { ru: "Удерживайте код, чтобы скопировать", en: "Press and hold the code to copy it", ky: "Көчүрүү үчүн кодду басып туруңуз" }[cl];
+  const cb = code ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td align="center" style="background:#F4F3FB;border-radius:18px;padding:24px 12px 20px"><span style="-webkit-user-select:all;user-select:all;font-family:\'SF Mono\',Menlo,Consolas,monospace;font-size:40px;line-height:46px;font-weight:700;letter-spacing:8px;color:#5046E5">' + code + '</span><br><span style="' + F + 'font-size:14px;line-height:28px;color:#6B6B72">' + e(ch) + "</span></td></tr></table>" : "";
   const bt = btn && !code ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 6px"><tr><td style="background:#5046E5;border-radius:16px"><a href="https://chogul.netlify.app" style="' + F + 'display:inline-block;padding:14px 28px;font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">' + e(btn) + "</a></td></tr></table>" : "";
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' + e(subject || "Chogul") + '</title></head><body style="margin:0;padding:0;background:#ffffff"><div style="display:none;max-height:0;overflow:hidden">' + e((code ? code + " · " : "") + s.replace(/\s+/g, " ").slice(0, 110)) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td align="center" style="padding:20px 8px 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px"><tr><td style="padding:0 8px 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td><img src="https://chogul.netlify.app/apple-touch-icon.png" width="44" height="44" alt="" style="display:block;border-radius:12px"></td><td style="' + F + 'padding-left:12px;font-size:22px;line-height:28px;font-weight:700;color:#1C1C1E">Chogul</td></tr></table></td></tr><tr><td style="padding:4px 8px 6px"><h1 style="' + F + 'margin:0 0 16px;font-size:24px;line-height:30px;font-weight:700;color:#1C1C1E">' + e(title) + "</h1>" + cb + body + bt + '</td></tr><tr><td style="' + F + 'padding:18px 12px 0;font-size:12.5px;line-height:18px;color:#6B6B72;text-align:center">' + (small ? e(small).replace(/\n/g, "<br>") + "<br><br>" : "") + 'Chogul · <a href="https://chogul.netlify.app" style="color:#5046E5;text-decoration:none">chogul.netlify.app</a></td></tr></table></td></tr></table></body></html>';
 };
@@ -780,7 +780,10 @@ async function route(req, sh) {
           let pl = mk(s.l || "ru"); if (!pl) return;
           // кнопки «Ответить» и «Прочитано» действуют, пока открыт сеанс этого устройства
           if (pl.k && s.s) { const z = verifyObj(pl.k); if (z) { const { e: _e, ...q } = z; pl = { ...pl, k: signObj({ ...q, s: s.s }, 864e5) }; } }
-          const code = await pushSend(v, s, { ...pl, c: cat, ts: Date.now() });
+          const body = { ...pl, c: cat, ts: Date.now() }; let code = await pushSend(v, s, body);
+          if (!code || code === 429 || code >= 500) { await new Promise((f) => setTimeout(f, 800)); code = await pushSend(v, s, body); } // служба на миг не ответила — ещё одна попытка
+          // Apple, Google или Mozilla отказали — видно администратору в «Статистике» (раньше отказ пропадал молча). Кому и что слали, не пишем
+          if (!(code >= 200 && code < 300) && code !== 404 && code !== 410) { try { await oopsAdd({ m: "push not sent: " + cat + " " + code + " " + new URL(s.e).hostname.split(".").slice(-3).join("."), p: "push", d: "srv", v: UPDV }); } catch {} }
           if (code === 404 || code === 410) { await K.delete(key); await K.delete("pe:" + key.split(":")[2]); }
         }));
       } catch {}
@@ -1860,6 +1863,7 @@ async function route(req, sh) {
       await K.delete("c:" + String(me.contact || "").toLowerCase()); // запись о коде из письма хранила сам адрес
       await X.delete(ckey(me.contact)); { const mk0 = "rgm:" + sha(mailNorm(me.contact) || me.contact).slice(0, 32), n0 = Number(await K.get(mk0)) || 0; if (n0 > 1) await K.set(mk0, String(n0 - 1)); else if (n0) await K.delete(mk0); } if (me.uname) { await UN.delete(me.uname); /* полгода никто не займёт юзернейм удалённого человека и не выдаст себя за него; чей он был, не храним */ await K.setJSON("unhold:" + me.uname, { id: "-", until: Date.now() + 180 * 864e5 }); } await K.delete("ls:" + me.id); await K.delete("exck:" + me.id); await patchJ(K, "gb100", (L) => (Array.isArray(L) && L.includes(me.id) ? L.map((z) => (z === me.id ? "-" : z)) : undefined), undefined, true); /* место среди первых ста занято, но чьё — не храним */ for (const k of await keysOf(K, "vs:")) if (k.endsWith(":" + me.id)) await K.delete(k); await K.delete("lang:" + me.id); await K.delete("mq:" + me.id); await K.delete("cui:" + me.id); await K.delete("pwtk:" + me.id); await K.delete("mch:" + me.id); for (const k of await keysOf(K, "ct:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "cl:" + me.id + ":")) await K.delete(k); await K.delete("arch:" + me.id); await K.delete("cpin:" + me.id); await K.delete("tfr:" + me.id); for (const k of await keysOf(K, "pvw:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "sq:")) { const q = await K.get(k, { type: "json" }); if (q && q.uid === me.id) { await K.delete(k); await sqFiles(q); } } for (const k of await keysOf(K, "chdel:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(K, "mute:" + me.id + ":")) await K.delete(k); for (const k of await keysOf(C, "fav_" + me.id + ":")) await C.delete(k); await I.delete(me.id + ":fav_" + me.id); await dirDel(me.id);
       // отзывы о работе (о нём и его), отметки «кто смотрел профиль» у других, список устройств, скрытые сообщения — иначе оставались после удаления
+      for (const k of await keysOf(AN, "u:")) if (k.split(":")[2] === me.id) await AN.delete(k); // «кто открывал проект» в аналитике чужих проектов
       const urtTo = []; for (const pf of ["urt:", "urx:", "pvw:", "ses:", "mhid:", "tmw:", "seen:", "seent:", "seenh:", "unr:", "cuiv:"]) for (const k of await keysOf(K, pf)) { const q = k.split(":"); if (q[1] === me.id || (q[2] === me.id && (pf === "urt:" || pf === "pvw:" || pf === "urx:"))) { await K.delete(k); if (pf === "urt:" && q[1] !== me.id) urtTo.push(q[1]); } }
       await K.delete("urs:" + me.id); for (const x of urtTo) await urtFix(x);
       for (const k of await keysOf(DGS, "u:" + me.id + ":")) { const id = k.split(":")[2], d = await DGS.get("c:" + id, { type: "json" }); await DGS.delete(k); if (!d) continue; const o = d.a.id === me.id ? d.b.id : d.a.id; if (!["signed", "ended"].includes(d.st) || !(await DGS.get("u:" + o + ":" + id))) { await DGS.delete("c:" + id); await DGS.delete("u:" + o + ":" + id); await DGS.delete("s:" + d.sid + ":" + id); } }
@@ -2380,11 +2384,14 @@ async function route(req, sh) {
     if (!isPlat(me)) return err("forbidden", 403);
     const B = st0("backup"), E = st0("oops");
     if (m === "GET") {
-      for (const x of await list(E, "e:")) if (x.v.at < Date.now() - 30 * DAY) await E.delete(x.key);
+      for (const x of await list(E, "e:")) if (Math.max(x.v.at, x.v.fx || 0) < Date.now() - 30 * DAY) await E.delete(x.key);
       const [L, job, es] = await Promise.all([list(B, "i/"), B.get("job", { type: "json" }), list(E, "e:")]);
       return json({ copies: L.map((x) => x.v).sort((x, y) => (x.day < y.day ? 1 : -1)), job: job && !job.done ? { day: job.day, si: job.si, all: BKS.length } : null, errs: es.map((x) => ({ k: x.key, ...x.v })).sort((x, y) => y.at - x.at).slice(0, 100) });
     }
-    if (m === "DELETE") { const k = String(b.k || ""); if (!/^e:[0-9a-f]{8,24}$/.test(k)) return err("k"); await E.delete(k); return json({ ok: true }); }
+    if (m === "DELETE") { const k = String(b.k || ""); if (!/^e:[0-9a-f]{8,24}$/.test(k)) return err("k");
+      /* «Исправлено» ничего не стирает: ошибка переходит в список исправленных, её можно вернуть (владелец 1.01.2027 отметил, не прочитав, и потерял); стирается сама через 30 дней */
+      if (!(await E.get(k))) return err("notfound", 404);
+      await patchJ(E, k, (x) => (x ? { ...x, fx: b.back ? 0 : Date.now() } : undefined)); return json({ ok: true }); }
     if (m === "POST" && b.op === "now") { if (await dayCap("bknow", 5)) return err("limit", 429); await bkRun(20000, true); return json({ ok: true }); }
     if (m === "POST" && (b.op === "look" || b.op === "back")) {
       const day = String(b.day || ""); if (!/^\d{4}-\d\d-\d\d$/.test(day) || !(await B.get("i/" + day))) return err("notfound", 404);
